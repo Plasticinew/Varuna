@@ -29,6 +29,8 @@ std::vector<double> attemp_tp_vec;
 std::vector<double> tp_vec;
 std::vector<double> medianlat_vec;
 std::vector<double> taillat_vec;
+std::vector<double> q1lat_vec;
+std::vector<double> q3lat_vec;
 std::vector<uint64_t> total_try_times;
 std::vector<uint64_t> total_commit_times;
 std::vector<double> delta_usage;
@@ -381,23 +383,29 @@ void Handler::OutputResult(std::string bench_name, std::string system_name) {
   double total_tp = 0;
   double total_median = 0;
   double total_tail = 0;
+  double total_q1 = 0;
+  double total_q3 = 0;
 
   for (int i = 0; i < tid_vec.size(); i++) {
     total_attemp_tp += attemp_tp_vec[i];
     total_tp += tp_vec[i];
     total_median += medianlat_vec[i];
     total_tail += taillat_vec[i];
+    total_q1 += q1lat_vec[i];
+    total_q3 += q3lat_vec[i];
   }
 
   size_t thread_num = tid_vec.size();
 
   double avg_median = total_median / thread_num;
   double avg_tail = total_tail / thread_num;
+  double avg_q1 = total_q1 / thread_num;
+  double avg_q3 = total_q3 / thread_num;
 
   std::sort(medianlat_vec.begin(), medianlat_vec.end());
   std::sort(taillat_vec.begin(), taillat_vec.end());
 
-  of << system_name << " " << total_attemp_tp / 1000 << " " << total_tp / 1000 << " " << avg_median << " " << avg_tail << std::endl;
+  of << system_name << " " << total_attemp_tp / 1000 << " " << total_tp / 1000 << " " << avg_median << " " << avg_tail << " " << avg_q1 << " " << avg_q3 << std::endl;
   of.close();
 
   std::ofstream of_abort_rate;
@@ -450,7 +458,7 @@ void Handler::OutputResult(std::string bench_name, std::string system_name) {
   of_abort_rate << std::endl;
   of_abort_rate.close();
 
-  std::cout << system_name << " " << total_attemp_tp / 1000 << " " << total_tp / 1000 << " " << avg_median << " " << avg_tail << std::endl;
+  std::cout << system_name << " " << total_attemp_tp / 1000 << " " << total_tp / 1000 << " " << avg_median << " " << avg_tail << " " << avg_q1 << " " << avg_q3 << std::endl;
 
   double total_delta_usage_MB = 0;
   for (int i = 0; i < delta_usage.size(); i++) {

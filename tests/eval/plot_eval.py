@@ -129,8 +129,10 @@ def save(fig, name: str):
     OUT.mkdir(parents=True, exist_ok=True)
     png = OUT / f"{name}.png"
     svg = OUT / f"{name}.svg"
-    fig.savefig(png, dpi=140)
+    pdf = OUT / f"{name}.pdf"
+    fig.savefig(png, dpi=160)
     fig.savefig(svg)
+    fig.savefig(pdf)
     plt.close(fig)
     text = svg.read_text(encoding="utf-8")
     lines = []
@@ -142,7 +144,7 @@ def save(fig, name: str):
         else:
             lines.append(line)
     svg.write_text("".join(lines), encoding="utf-8")
-    return png, svg
+    return png, svg, pdf
 
 
 def sha256(path: Path) -> str:
@@ -156,28 +158,51 @@ def herd_perf():
     labels = ["HERD native", "HERD + Varuna"]
     keys = ["herd_native", "herd_varuna"]
     colors = [NATIVE, VARUNA]
-    panels = (
-        (axes[0], "kops", "Throughput", "Request throughput (K op/s)"),
-        (axes[1], "p50_us", "P50 latency", "P50 latency (us)"),
-    )
-    for ax, field, title, ylabel in panels:
-        values = [float(rows[key][field]) for key in keys]
-        bars = ax.bar([0, 1], values, color=colors, width=0.62, zorder=3)
-        for bar, value in zip(bars, values):
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height(),
-                f"{value:.1f}",
-                ha="center",
-                va="bottom",
-                fontsize=9,
-                color="#101828",
-            )
-        ax.set_xticks([0, 1])
-        ax.set_xticklabels(labels)
-        ax.set_xlim(-0.55, 1.55)
-        style_ax(ax, ylabel, axis_upper(values) * 1.08)
-        ax.set_title(title, loc="left", color="#101828", pad=8)
+    kops = [float(rows[key]["kops"]) for key in keys]
+    bars = axes[0].bar([0, 1], kops, color=colors, width=0.62, zorder=3)
+    for bar, value in zip(bars, kops):
+        axes[0].text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            f"{value:.1f}",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            color="#101828",
+        )
+    axes[0].set_xticks([0, 1])
+    axes[0].set_xticklabels(labels)
+    axes[0].set_xlim(-0.55, 1.55)
+    style_ax(axes[0], "Request throughput (K op/s)", axis_upper(kops) * 1.08)
+    axes[0].set_title("Throughput", loc="left", color="#101828", pad=8)
+
+    p50 = [float(rows[key]["p50_us"]) for key in keys]
+    if "p25_us" in rows[keys[0]] and "p75_us" in rows[keys[0]]:
+        low = [p50[i] - float(rows[key]["p25_us"]) for i, key in enumerate(keys)]
+        high = [float(rows[key]["p75_us"]) - p50[i] for i, key in enumerate(keys)]
+        axes[1].errorbar(
+            [0, 1],
+            p50,
+            yerr=[low, high],
+            fmt="o",
+            color="#101828",
+            ecolor="#667085",
+            elinewidth=1.6,
+            capsize=5,
+            markersize=7,
+            zorder=4,
+        )
+        for x, key, color in zip((0, 1), keys, colors):
+            axes[1].plot([x], [float(rows[key]["p50_us"])], marker="o", color=color, markersize=8, zorder=5)
+        lat_hi = max(float(rows[key]["p75_us"]) for key in keys)
+    else:
+        bars = axes[1].bar([0, 1], p50, color=colors, width=0.62, zorder=3)
+        lat_hi = max(p50)
+    axes[1].set_xticks([0, 1])
+    axes[1].set_xticklabels(labels)
+    axes[1].set_xlim(-0.55, 1.55)
+    style_ax(axes[1], "Latency quartile (us)", axis_upper([lat_hi]) * 1.12)
+    axes[1].set_title("P25–P75 around P50", loc="left", color="#101828", pad=8)
     fig.suptitle(
         "HERD request write, one outstanding RPC, 1 second",
         fontsize=11,

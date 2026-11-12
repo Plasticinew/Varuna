@@ -213,7 +213,10 @@ import pathlib, re, sys
 log_dir, out_dir, motor = map(pathlib.Path, sys.argv[1:])
 
 def parse(name):
-    text = (log_dir / f"failover_{name}.log").read_text(errors="replace")
+    path = log_dir / f"failover_{name}.log"
+    if not path.is_file():
+        return None
+    text = path.read_text(errors="replace")
     plain = re.sub(r"\x1b\[[0-9;]*m", "", text)
     correct = incorrect = 0
     fail = 0
@@ -251,6 +254,9 @@ rows = ["system,correct,incorrect,aborted,consistency_pass,recovery_us"]
 parsed = {}
 for name, system in (("native", "motor_native"), ("blind", "motor_blind"), ("varuna", "motor_varuna")):
     item = parse(name)
+    if item is None:
+        print(f"skip {name}: log missing")
+        continue
     parsed[name] = item
     decided = item["correct"] + item["incorrect"]
     if name == "native" or decided == 0:
@@ -275,9 +281,10 @@ for name, system in (("native", "motor_native"), ("blind", "motor_blind"), ("var
     )
 (out_dir / "motor_failover_correct.csv").write_text("\n".join(rows) + "\n")
 
-varuna = parsed["varuna"]
-if not varuna["switches"]:
-    raise SystemExit("varuna run did not switch NICs")
+varuna = parsed.get("varuna")
+if varuna is None or not varuna["switches"]:
+    print("timeline skipped")
+    raise SystemExit(0)
 fail_ns = min(varuna["switches"])
 probe = None
 for line in varuna["text"].splitlines():

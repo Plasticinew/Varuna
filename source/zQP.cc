@@ -57,6 +57,24 @@ namespace zrdma
         return v != NULL && v[0] == '1';
     }
 
+    // Steady-state Motor posts through zQP_post_send_async_fast, which sends a
+    // raw CAS. VARUNA_SLOW_PATH=1 keeps the two-phase claim-then-flush path.
+    static bool slow_path_forced()
+    {
+        static int cached = -1;
+        if (cached < 0)
+        {
+            const char *v = getenv("VARUNA_SLOW_PATH");
+            cached = (v != NULL && v[0] == '1') ? 1 : 0;
+            if (cached)
+            {
+                fprintf(stderr, "VARUNA_SLOW_PATH force two-phase CAS\n");
+                fflush(stderr);
+            }
+        }
+        return cached != 0;
+    }
+
     static bool dcqp_failover_enabled()
     {
 #ifdef DCQP_FAILOVER
@@ -3826,7 +3844,8 @@ namespace zrdma
             // }
             q->sg_list = sge;
             if (p->opcode == IBV_WR_SEND || p->opcode == IBV_WR_RDMA_WRITE ||
-                p->opcode == IBV_WR_RDMA_WRITE_WITH_IMM || p->opcode == IBV_WR_ATOMIC_CMP_AND_SWP)
+                p->opcode == IBV_WR_RDMA_WRITE_WITH_IMM || p->opcode == IBV_WR_ATOMIC_CMP_AND_SWP ||
+                p->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD)
             {
                 retry = true;
             }
@@ -3836,7 +3855,7 @@ namespace zrdma
                 {
                     q->sg_list[i].lkey = path_lkey(zqp, p->sg_list[i].lkey);
                 }
-                if (q->opcode == IBV_WR_ATOMIC_CMP_AND_SWP)
+                if (q->opcode == IBV_WR_ATOMIC_CMP_AND_SWP || q->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD)
                 {
                     q->wr.atomic.rkey = path_rkey(zqp, p->wr.atomic.rkey);
                 }
@@ -3910,7 +3929,8 @@ namespace zrdma
                 end_index = entry_index;
                 fill_logged_write_imm(q, time_stamp, entry_index);
             }
-            else if (p->opcode == IBV_WR_SEND || p->opcode == IBV_WR_ATOMIC_CMP_AND_SWP)
+            else if (p->opcode == IBV_WR_SEND || p->opcode == IBV_WR_ATOMIC_CMP_AND_SWP ||
+                     p->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD)
             {
                 // int entry_index = zqp->entry_end_.fetch_add(1) % WR_ENTRY_NUM;
                 struct ibv_sge *log_sge = zqp->sge_ + entry_index;
@@ -4215,7 +4235,7 @@ namespace zrdma
     int zQP_post_send_async(zQP *zqp, ibv_send_wr *send_wr, ibv_send_wr **bad_wr, bool non_idempotent,
                             uint32_t time_stamp, vector<uint64_t> *wr_ids, bool unique_cas, int max_depth, int wr_id)
     {
-        if (!unique_cas && zqp->current_device == 0 &&
+        if (!slow_path_forced() && !unique_cas && zqp->current_device == 0 &&
             !zqp->m_requestors.empty() && zqp->m_requestors[0] != NULL &&
             zqp->m_requestors[0]->status_ == ZSTATUS_CONNECTED &&
             zqp_fast_chain_ok(send_wr, max_depth))

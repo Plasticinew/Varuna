@@ -1,0 +1,14 @@
+trial,system,correct,incorrect,aborted,consistency_pass,recovery_us,detect_us
+1,motor_varuna,947,9,0,1,5805.392,1883776.183
+1,motor_blind,137,438,0,1,6433.630,1294036.524
+2,motor_varuna,533,3,0,1,6243.093,1801551.209
+2,motor_blind,0,0,1,1,,1622789.625
+3,motor_varuna,183,1,0,0,4814.615,1125807.990
+3,motor_blind,23,120,0,1,5839.005,1229935.962
+4,motor_varuna,660,9,0,0,5777.750,1920018.109
+4,motor_blind,167,424,0,1,9964.458,1729559.489
+5,motor_varuna,656,11,0,1,5494.951,1109303.235
+5,motor_blind,54,206,0,1,7349.435,2000404.330
+1,motor_native,0,0,1,-1,,
+2,motor_native,0,0,1,-1,,
+3,motor_native,0,0,1,-1,,

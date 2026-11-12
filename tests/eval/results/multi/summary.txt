@@ -1,0 +1,195 @@
+pingpong READ native n=10 median=3.9870 q1=3.9870 q3=4.0105 within_p25=3.9625 within_p75=4.0125 within_p99=4.2780
+pingpong READ raid n=10 median=4.0570 q1=4.0480 q3=4.0830 within_p25=4.0325 within_p75=4.0780 within_p99=4.3435
+pingpong_paired READ raid-native n=10 median=1.7088 q1=1.5300 q3=1.7523 delta_us=0.0690
+pingpong WRITE native n=10 median=3.9170 q1=3.9170 q3=3.9170 within_p25=3.8880 within_p75=3.9370 within_p99=4.1880
+pingpong WRITE raid n=10 median=4.0170 q1=4.0103 q3=4.0177 within_p25=3.9925 within_p75=4.0380 within_p99=4.3080
+pingpong_paired WRITE raid-native n=10 median=2.5530 q1=2.3232 q3=2.5785 delta_us=0.1000
+pingpong CAS native n=10 median=4.0025 q1=3.9980 q3=4.0545 within_p25=3.9775 within_p75=4.0275 within_p99=4.3030
+pingpong CAS raid n=10 median=4.8845 q1=4.8790 q3=4.8890 within_p25=4.8540 within_p75=4.9290 within_p99=5.1500
+pingpong_paired CAS raid-native n=10 median=21.7739 q1=20.6007 q3=22.0589 delta_us=0.8715
+pingpong FAA native n=10 median=4.0070 q1=3.9980 q3=4.0480 within_p25=3.9780 within_p75=4.0280 within_p99=4.2885
+pingpong FAA raid n=10 median=4.9090 q1=4.8990 q3=4.9565 within_p25=4.8790 within_p75=4.9445 within_p99=5.2100
+pingpong_paired FAA raid-native n=10 median=22.5049 q1=22.2587 q3=22.5363 delta_us=0.9015
+latency READ:8 native n=10 median=3.9870 q1=3.9803 q3=4.0323
+latency READ:8 raid n=10 median=4.0630 q1=4.0570 q3=4.1048
+latency_paired READ:8 raid-native n=10 median=1.7446 q1=1.5747 q3=2.0048 delta_us=0.0700
+latency READ:64 native n=10 median=4.0575 q1=4.0280 q3=4.0780
+latency READ:64 raid n=10 median=4.1180 q1=4.0880 q3=4.1478
+latency_paired READ:64 raid-native n=10 median=1.4911 q1=1.4896 q3=1.7165 delta_us=0.0605
+latency READ:256 native n=10 median=4.1925 q1=4.1680 q3=4.2180
+latency READ:256 raid n=10 median=4.2730 q1=4.2380 q3=4.2855
+latency_paired READ:256 raid-native n=10 median=1.6695 q1=1.4267 q3=1.6795 delta_us=0.0700
+latency READ:1K native n=10 median=4.5690 q1=4.5682 q3=4.5690
+latency READ:1K raid n=10 median=4.6390 q1=4.6390 q3=4.6480
+latency_paired READ:1K raid-native n=10 median=1.5543 q1=1.5321 q3=1.7270 delta_us=0.0710
+latency READ:4K native n=10 median=5.7305 q1=5.7300 q3=5.7310
+latency READ:4K raid n=10 median=5.8010 q1=5.8010 q3=5.8110
+latency_paired READ:4K raid-native n=10 median=1.3115 q1=1.2274 q3=1.3977 delta_us=0.0755
+latency READ:16K native n=10 median=9.9590 q1=9.9582 q3=9.9590
+latency READ:16K raid n=10 median=9.7780 q1=9.7605 q3=9.8340
+latency_paired READ:16K raid-native n=10 median=-1.8175 q1=-1.9847 q3=-1.2551 delta_us=-0.1810
+latency READ:64K native n=10 median=26.7200 q1=26.7200 q3=26.7200
+latency READ:64K raid n=10 median=26.7800 q1=26.7710 q3=26.7800
+latency_paired READ:64K raid-native n=10 median=0.2246 q1=0.1909 q3=0.2536 delta_us=0.0600
+latency WRITE:8 native n=10 median=3.9170 q1=3.9103 q3=3.9170
+latency WRITE:8 raid n=10 median=4.0125 q1=4.0080 q3=4.0170
+latency_paired WRITE:8 raid-native n=10 median=2.4381 q1=2.3232 q3=2.5736 delta_us=0.0955
+latency WRITE:64 native n=10 median=3.9570 q1=3.9502 q3=3.9577
+latency WRITE:64 raid n=10 median=4.0580 q1=4.0570 q3=4.0580
+latency_paired WRITE:64 raid-native n=10 median=2.5524 q1=2.5077 q3=2.7609 delta_us=0.1010
+latency WRITE:256 native n=10 median=4.0780 q1=4.0773 q3=4.0870
+latency WRITE:256 raid n=10 median=4.1775 q1=4.1680 q3=4.1878
+latency_paired WRITE:256 raid-native n=10 median=2.4372 q1=2.2132 q3=2.4758 delta_us=0.0995
+latency WRITE:1K native n=10 median=4.4385 q1=4.4380 q3=4.4390
+latency WRITE:1K raid n=10 median=4.5290 q1=4.5290 q3=4.5358
+latency_paired WRITE:1K raid-native n=10 median=2.0505 q1=2.0106 q3=2.2567 delta_us=0.0910
+latency WRITE:4K native n=10 median=5.6005 q1=5.5932 q3=5.6010
+latency WRITE:4K raid n=10 median=5.6910 q1=5.6833 q3=5.6910
+latency_paired WRITE:4K raid-native n=10 median=1.6083 q1=1.4821 q3=1.7319 delta_us=0.0900
+latency WRITE:16K native n=10 median=9.6480 q1=9.6480 q3=9.6580
+latency WRITE:16K raid n=10 median=9.7435 q1=9.7380 q3=9.7713
+latency_paired WRITE:16K raid-native n=10 median=0.9852 q1=0.8389 q3=1.3037 delta_us=0.0950
+latency WRITE:64K native n=10 median=26.7100 q1=26.7000 q3=26.7100
+latency WRITE:64K raid n=10 median=26.7950 q1=26.7900 q3=26.8000
+latency_paired WRITE:64K raid-native n=10 median=0.3370 q1=0.3370 q3=0.3371 delta_us=0.0900
+bandwidth READ:64 native n=10 median=1.2435 q1=1.2404 q3=1.2454 p50_us=6.5475 p25_us=6.5220 p75_us=6.6225
+bandwidth READ:64 raid n=10 median=1.1724 q1=1.1703 q3=1.1777 p50_us=6.9480 p25_us=6.9130 p75_us=6.9930
+bandwidth_paired READ:64 raid-native n=10 median=-5.6637 q1=-5.8169 q3=-5.5134
+bandwidth READ:256 native n=10 median=4.3960 q1=4.3247 q3=4.4965 p50_us=7.3740 p25_us=7.2630 p75_us=7.6345
+bandwidth READ:256 raid n=10 median=4.1406 q1=4.1061 q3=4.1695 p50_us=7.8945 p25_us=7.8545 p75_us=7.9350
+bandwidth_paired READ:256 raid-native n=10 median=-6.5310 q1=-7.3966 q3=-5.1295
+bandwidth READ:1K native n=10 median=11.5049 q1=11.4874 q3=11.5284 p50_us=11.3710 p25_us=11.3365 p75_us=11.4010
+bandwidth READ:1K raid n=10 median=11.1085 q1=11.0907 q3=11.1252 p50_us=11.7720 p25_us=11.7420 p75_us=11.8170
+bandwidth_paired READ:1K raid-native n=10 median=-3.4398 q1=-3.5304 q3=-3.3366
+bandwidth READ:4K native n=10 median=18.9960 q1=18.9905 q3=19.0015 p50_us=27.5865 p25_us=27.5620 p75_us=27.6170
+bandwidth READ:4K raid n=10 median=18.7199 q1=18.7137 q3=18.7278 p50_us=27.9825 p25_us=27.9530 p75_us=28.0125
+bandwidth_paired READ:4K raid-native n=10 median=-1.4443 q1=-1.4992 q3=-1.4107
+bandwidth READ:16K native n=10 median=21.9410 q1=21.9403 q3=21.9430 p50_us=95.5690 p25_us=95.5490 p75_us=95.5890
+bandwidth READ:16K raid n=10 median=21.8507 q1=21.8448 q3=21.8529 p50_us=95.9600 p25_us=95.9345 p75_us=95.9950
+bandwidth_paired READ:16K raid-native n=10 median=-0.4120 q1=-0.4388 q3=-0.4004
+bandwidth READ:64K native n=10 median=22.8293 q1=22.8277 q3=22.8299 p50_us=367.4480 p25_us=367.4190 p75_us=367.4640
+bandwidth READ:64K raid n=10 median=22.8043 q1=22.8020 q3=22.8055 p50_us=367.8245 p25_us=367.7990 p75_us=367.8690
+bandwidth_paired READ:64K raid-native n=10 median=-0.1123 q1=-0.1159 q3=-0.1040
+bandwidth READ:256K native n=10 median=23.0640 q1=23.0630 q3=23.0645 p50_us=1454.7720 p25_us=1454.7410 p75_us=1454.8310
+bandwidth READ:256K raid n=10 median=23.0566 q1=23.0562 q3=23.0572 p50_us=1455.2170 p25_us=1455.1870 p75_us=1455.3730
+bandwidth_paired READ:256K raid-native n=10 median=-0.0317 q1=-0.0331 q3=-0.0292
+bandwidth READ:1M native n=10 median=23.1242 q1=23.1241 q3=23.1245 p50_us=5803.9165 p25_us=5803.8360 p75_us=5804.1170
+bandwidth READ:1M raid n=10 median=23.1223 q1=23.1210 q3=23.1228 p50_us=5804.3870 p25_us=5804.3075 p75_us=5804.6075
+bandwidth_paired READ:1M raid-native n=10 median=-0.0078 q1=-0.0150 q3=-0.0064
+bandwidth WRITE:64 native n=10 median=1.4631 q1=1.4562 q3=1.4695 p50_us=5.5005 p25_us=5.4500 p75_us=5.8010
+bandwidth WRITE:64 raid n=10 median=1.2284 q1=1.2065 q3=1.2351 p50_us=6.5720 p25_us=6.5220 p75_us=6.8430
+bandwidth_paired WRITE:64 raid-native n=10 median=-16.3807 q1=-17.1139 q3=-16.1113
+bandwidth WRITE:256 native n=10 median=4.8139 q1=4.8040 q3=4.8863 p50_us=6.7030 p25_us=6.6725 p75_us=6.8330
+bandwidth WRITE:256 raid n=10 median=4.1974 q1=4.1837 q3=4.2121 p50_us=7.7650 p25_us=7.7250 p75_us=7.8445
+bandwidth_paired WRITE:256 raid-native n=10 median=-13.3585 q1=-13.8032 q3=-12.7218
+bandwidth WRITE:1K native n=10 median=12.1319 q1=12.0905 q3=12.1573 p50_us=10.8005 p25_us=10.7550 p75_us=10.8305
+bandwidth WRITE:1K raid n=10 median=11.3392 q1=11.3199 q3=11.3615 p50_us=11.4665 p25_us=11.4310 p75_us=11.6820
+bandwidth_paired WRITE:1K raid-native n=10 median=-6.4627 q1=-6.9552 q3=-6.0629
+bandwidth WRITE:4K native n=10 median=19.0724 q1=19.0561 q3=19.0811 p50_us=27.4715 p25_us=27.4510 p75_us=27.5020
+bandwidth WRITE:4K raid n=10 median=18.3524 q1=18.3296 q3=18.3706 p50_us=28.5185 p25_us=28.4835 p75_us=28.5690
+bandwidth_paired WRITE:4K raid-native n=10 median=-3.7579 q1=-3.9862 q3=-3.6521
+bandwidth WRITE:16K native n=10 median=21.9674 q1=21.9645 q3=21.9694 p50_us=95.4535 p25_us=95.4290 p75_us=95.4740
+bandwidth WRITE:16K raid n=10 median=21.7186 q1=21.7124 q3=21.7211 p50_us=96.5110 p25_us=96.4860 p75_us=96.5510
+bandwidth_paired WRITE:16K raid-native n=10 median=-1.1314 q1=-1.1667 q3=-1.1177
+bandwidth WRITE:64K native n=10 median=22.8315 q1=22.8295 q3=22.8332 p50_us=367.3990 p25_us=367.3635 p75_us=367.4435
+bandwidth WRITE:64K raid n=10 median=22.7641 q1=22.7621 q3=22.7667 p50_us=368.4600 p25_us=368.4210 p75_us=368.5260
+bandwidth_paired WRITE:64K raid-native n=10 median=-0.2904 q1=-0.2941 q3=-0.2874
+bandwidth WRITE:256K native n=10 median=23.0641 q1=23.0633 q3=23.0642 p50_us=1454.8315 p25_us=1454.7960 p75_us=1454.8660
+bandwidth WRITE:256K raid n=10 median=23.0463 q1=23.0461 q3=23.0464 p50_us=1455.9130 p25_us=1455.8630 p75_us=1455.9835
+bandwidth_paired WRITE:256K raid-native n=10 median=-0.0774 q1=-0.0783 q3=-0.0724
+bandwidth WRITE:1M native n=10 median=23.1243 q1=23.1240 q3=23.1245 p50_us=5803.8920 p25_us=5803.8270 p75_us=5803.9810
+bandwidth WRITE:1M raid n=10 median=23.1204 q1=23.1195 q3=23.1206 p50_us=5804.9885 p25_us=5804.9280 p75_us=5805.0880
+bandwidth_paired WRITE:1M raid-native n=10 median=-0.0173 q1=-0.0188 q3=-0.0160
+depth READ:b1 native n=10 median=6.0225 q1=6.0078 q3=6.0244 p50_us=5.4310
+depth READ:b1 raid n=10 median=5.9237 q1=5.9164 q3=5.9317 p50_us=5.5000
+depth_paired READ:b1 raid-native n=10 median=-1.5229 q1=-1.7423 q3=-1.3630
+depth READ:b4 native n=10 median=12.6242 q1=12.6176 q3=12.6305 p50_us=10.3445
+depth READ:b4 raid n=10 median=12.5102 q1=12.4758 q3=12.5134 p50_us=10.4695
+depth_paired READ:b4 raid-native n=10 median=-0.9563 q1=-1.0095 q3=-0.8783
+depth READ:b16 native n=10 median=18.9860 q1=18.9733 q3=19.0024 p50_us=27.5915
+depth READ:b16 raid n=10 median=18.7240 q1=18.7158 q3=18.7315 p50_us=27.9775
+depth_paired READ:b16 raid-native n=10 median=-1.4305 q1=-1.4647 q3=-1.3419
+depth READ:b64 native n=10 median=21.7901 q1=21.7835 q3=21.7934 p50_us=96.2100
+depth READ:b64 raid n=10 median=21.4710 q1=21.4660 q3=21.4742 p50_us=97.6330
+depth_paired READ:b64 raid-native n=10 median=-1.4724 q1=-1.4924 q3=-1.4228
+depth WRITE:b1 native n=10 median=6.1001 q1=6.0984 q3=6.1045 p50_us=5.3600
+depth WRITE:b1 raid n=10 median=6.0026 q1=5.9909 q3=6.0246 p50_us=5.4450
+depth_paired WRITE:b1 raid-native n=10 median=-1.4717 q1=-1.7759 q3=-1.2784
+depth WRITE:b4 native n=10 median=12.6327 q1=12.6196 q3=12.7173 p50_us=10.3090
+depth WRITE:b4 raid n=10 median=12.3957 q1=12.3789 q3=12.4049 p50_us=10.5500
+depth_paired WRITE:b4 raid-native n=10 median=-1.9742 q1=-2.3830 q3=-1.8411
+depth WRITE:b16 native n=10 median=19.0833 q1=19.0694 q3=19.0931 p50_us=27.4620
+depth WRITE:b16 raid n=10 median=18.3348 q1=18.3169 q3=18.3580 p50_us=28.5230
+depth_paired WRITE:b16 raid-native n=10 median=-3.9779 q1=-4.0624 q3=-3.7307
+depth WRITE:b64 native n=10 median=21.7913 q1=21.7865 q3=21.7983 p50_us=96.2205
+depth WRITE:b64 raid n=10 median=20.7760 q1=20.7684 q3=20.7945 p50_us=100.7890
+depth_paired WRITE:b64 raid-native n=10 median=-4.6480 q1=-4.6796 q3=-4.6010
+pattern NCCL native n=10 median=3.8970 q1=3.8970 q3=3.8970 gbps=0.0167 kops=260.2935 within_p99=4.0375
+pattern NCCL raid n=10 median=4.0170 q1=4.0080 q3=4.0170 gbps=0.0159 kops=248.3815 within_p99=4.3130
+pattern_paired NCCL raid-native n=10 median=3.0793 q1=2.8995 q3=3.0793 delta_us=0.1200
+pattern RPC native n=10 median=3.9570 q1=3.9502 q3=3.9570 gbps=0.1293 kops=252.5450 within_p99=4.2480
+pattern RPC raid n=10 median=4.0575 q1=4.0570 q3=4.0580 gbps=0.1259 kops=245.9500 within_p99=4.3480
+pattern_paired RPC raid-native n=10 median=2.5398 q1=2.5272 q3=2.7088 delta_us=0.1005
+pattern transaction native n=10 median=6.2820 q1=6.2720 q3=6.2895 gbps=0.2613 kops=653.3820 within_p99=6.6225
+pattern transaction raid n=10 median=6.6020 q1=6.5953 q3=6.6095 gbps=0.2416 kops=604.0095 within_p99=7.2235
+pattern_paired transaction raid-native n=10 median=5.1060 q1=5.0858 q3=5.2594 delta_us=0.3205
+pattern batch native n=10 median=96.3010 q1=96.2360 q3=96.3278 gbps=21.7562 kops=663.9465 within_p99=96.8315
+pattern batch raid n=10 median=100.7690 q1=100.7612 q3=100.7940 gbps=20.7929 kops=634.5500 within_p99=101.6400
+pattern_paired batch raid-native n=10 median=4.6651 q1=4.6183 q3=4.6919 delta_us=4.4930
+herd_perf kops herd_native n=10 median=241.8550 q1=240.0845 q3=242.6115
+herd_perf p50_us herd_native n=10 median=4.0720 q1=4.0503 q3=4.1055 p25=4.0480 p75=4.1175 p99=4.2025
+herd_perf kops herd_varuna n=10 median=241.5520 q1=239.8810 q3=242.4600
+herd_perf p50_us herd_varuna n=10 median=4.0775 q1=4.0580 q3=4.1153 p25=4.0480 p75=4.1180 p99=4.1880
+herd_paired kops raid-native n=10 median=-0.0678 q1=-0.0865 q3=-0.0511
+herd_paired p50_us raid-native n=10 median=0.2191 q1=0.0246 q3=0.2383 delta_us=0.0090
+herd_correct exact_pct herd_native n=5 median=100.0000 q1=100.0000 q3=100.0000
+herd_correct herd_native runs=5 requests=3200 correct=3200 duplicate=0 lost=0 mismatch=0
+herd_correct exact_pct herd_blind n=5 median=0.0000 q1=0.0000 q3=0.0000
+herd_correct herd_blind runs=5 requests=3200 correct=0 duplicate=3200 lost=0 mismatch=0
+herd_correct exact_pct herd_varuna n=5 median=100.0000 q1=100.0000 q3=100.0000
+herd_correct herd_varuna runs=5 requests=3200 correct=3200 duplicate=0 lost=0 mismatch=0
+herd_recovery recovery_us raid n=5 median=605.3350 q1=605.2040 q3=606.3960
+motor_perf t2:ktps motor_native n=5 median=4.6151 q1=4.6079 q3=4.6322
+motor_perf t2:p50_us motor_native n=5 median=184.4710 q1=183.3790 q3=184.9260 p25=22.8230 p75=360.6750 p99=4472.1400
+motor_perf t2:ktps motor_varuna n=5 median=4.4172 q1=4.4108 q3=4.4329
+motor_perf t2:p50_us motor_varuna n=5 median=195.1560 q1=194.2840 q3=195.7520 p25=25.2480 p75=383.2830 p99=4615.4700
+motor_paired t2:ktps raid-native n=5 median=-4.3016 q1=-4.4263 q3=-4.1396
+motor_paired t2:p50 raid-native n=5 median=6.1192 q1=5.7922 q3=6.7472 delta_us=11.1910
+motor_perf t4:ktps motor_native n=5 median=9.5173 q1=9.5039 q3=9.5178
+motor_perf t4:p50_us motor_native n=5 median=184.6710 q1=184.4090 q3=184.7380 p25=23.0482 p75=356.7080 p99=4592.7600
+motor_perf t4:ktps motor_varuna n=5 median=9.1422 q1=9.1180 q3=9.1439
+motor_perf t4:p50_us motor_varuna n=5 median=194.9300 q1=194.5170 q3=196.4780 p25=25.2898 p75=375.3560 p99=4721.0600
+motor_paired t4:ktps raid-native n=5 median=-4.0594 q1=-4.0595 q3=-3.8655
+motor_paired t4:p50 raid-native n=5 median=5.9794 q1=5.4813 q3=6.2882 delta_us=10.9980
+motor_perf t8:ktps motor_native n=5 median=20.0335 q1=19.9699 q3=20.0359
+motor_perf t8:p50_us motor_native n=5 median=183.7170 q1=183.3300 q3=183.8010 p25=22.4257 p75=351.8240 p99=4673.8500
+motor_perf t8:ktps motor_varuna n=5 median=19.2134 q1=19.2077 q3=19.2450
+motor_perf t8:p50_us motor_varuna n=5 median=193.1910 q1=193.0860 q3=194.7070 p25=24.5935 p75=370.2620 p99=4802.5300
+motor_paired t8:ktps raid-native n=5 median=-3.9474 q1=-4.0936 q3=-3.8167
+motor_paired t8:p50 raid-native n=5 median=5.6121 q1=5.0517 q3=5.9820 delta_us=10.2660
+motor_perf t16:ktps motor_native n=5 median=37.3144 q1=37.2990 q3=37.3576
+motor_perf t16:p50_us motor_native n=5 median=197.5200 q1=197.3570 q3=197.5410 p25=24.0671 p75=380.2290 p99=5346.0400
+motor_perf t16:ktps motor_varuna n=5 median=36.0550 q1=36.0231 q3=36.0692
+motor_perf t16:p50_us motor_varuna n=5 median=206.9740 q1=206.9250 q3=206.9940 p25=26.1114 p75=398.1250 p99=5479.5300
+motor_paired t16:ktps raid-native n=5 median=-3.4475 q1=-3.4606 q3=-3.3631
+motor_paired t16:p50 raid-native n=5 median=4.7752 q1=4.5960 q3=4.8830 delta_us=9.4330
+motor_failover motor_varuna trial=1 correct=947 incorrect=9 aborted=0 check=1 recovery_us=5805.392 detect_us=1883776.183
+motor_failover motor_blind trial=1 correct=137 incorrect=438 aborted=0 check=1 recovery_us=6433.630 detect_us=1294036.524
+motor_failover motor_varuna trial=2 correct=533 incorrect=3 aborted=0 check=1 recovery_us=6243.093 detect_us=1801551.209
+motor_failover motor_blind trial=2 correct=0 incorrect=0 aborted=1 check=1 recovery_us= detect_us=1622789.625
+motor_failover motor_varuna trial=3 correct=183 incorrect=1 aborted=0 check=0 recovery_us=4814.615 detect_us=1125807.990
+motor_failover motor_blind trial=3 correct=23 incorrect=120 aborted=0 check=1 recovery_us=5839.005 detect_us=1229935.962
+motor_failover motor_varuna trial=4 correct=660 incorrect=9 aborted=0 check=0 recovery_us=5777.750 detect_us=1920018.109
+motor_failover motor_blind trial=4 correct=167 incorrect=424 aborted=0 check=1 recovery_us=9964.458 detect_us=1729559.489
+motor_failover motor_varuna trial=5 correct=656 incorrect=11 aborted=0 check=1 recovery_us=5494.951 detect_us=1109303.235
+motor_failover motor_blind trial=5 correct=54 incorrect=206 aborted=0 check=1 recovery_us=7349.435 detect_us=2000404.330
+motor_failover native trial=1 aborted=1 check=-1
+motor_failover native trial=2 aborted=1 check=-1
+motor_failover native trial=3 aborted=1 check=-1
+motor_failover native aborted 3/3
+motor_correct exact_pct motor_blind n=4 median=22.2977 q1=19.5979 q3=24.9339
+motor_correct exact_pct motor_varuna n=5 median=99.0586 q1=98.6547 q3=99.4403
+motor_recovery Classification (ms) motor_blind n=4 median=6.8915 q1=6.2850 q3=8.0032
+motor_recovery Classification (ms) motor_varuna n=5 median=5.7778 q1=5.4950 q3=5.8054
+motor_recovery Detection (s) motor_blind n=5 median=1.6228 q1=1.2940 q3=1.7296
+motor_recovery Detection (s) motor_varuna n=5 median=1.8016 q1=1.1258 q3=1.8838

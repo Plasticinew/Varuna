@@ -898,11 +898,14 @@ void run_perf(const char *ip, int port, const char *dev, double seconds) {
             ops++;
         }
         double sec = static_cast<double>(now_ns() - t_start) / 1e9;
+        uint64_t p25 = percentile(lat, 25);
         uint64_t p50 = percentile(lat, 50);
+        uint64_t p75 = percentile(lat, 75);
         uint64_t p99 = percentile(lat, 99);
-        std::printf("PERF system=%s ops=%lu seconds=%.6f kops=%.3f p50_ns=%lu p99_ns=%lu\n", name,
-                    static_cast<unsigned long>(ops), sec, ops / sec / 1000.0, static_cast<unsigned long>(p50),
-                    static_cast<unsigned long>(p99));
+        std::printf(
+            "PERF system=%s ops=%lu seconds=%.6f kops=%.3f p25_ns=%lu p50_ns=%lu p75_ns=%lu p99_ns=%lu\n",
+            name, static_cast<unsigned long>(ops), sec, ops / sec / 1000.0, static_cast<unsigned long>(p25),
+            static_cast<unsigned long>(p50), static_cast<unsigned long>(p75), static_cast<unsigned long>(p99));
         std::fflush(stdout);
     };
     measure("herd_native", false);

@@ -276,7 +276,9 @@ void CoroutineScheduler::PollCompletion(t_id_t tid) {
     }
     pending_counts[coro_id] -= 1;
     if (pending_counts[coro_id] == 0) {
+#if USE_ZRDMA
       qp->discard_recovered(coro_id);
+#endif
       AppendCoroutine(&coro_array[coro_id]);
     }
     it = pending_qps.erase(it);

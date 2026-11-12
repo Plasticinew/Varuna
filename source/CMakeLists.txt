@@ -21,6 +21,9 @@ target_link_libraries(bw_timeline zQP )
 add_executable(recover_correct recover_correct.cc)
 target_link_libraries(recover_correct zQP )
 
+add_executable(raid_micro ${CMAKE_SOURCE_DIR}/tests/eval/raid_micro.cc)
+target_link_libraries(raid_micro zQP )
+
 install(TARGETS zQP
         ARCHIVE DESTINATION lib
         LIBRARY DESTINATION lib

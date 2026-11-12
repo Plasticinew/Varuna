@@ -1,0 +1,9 @@
+system,benchmark,isolation,threads,coroutines,attempted_num,attempted_ktps,committed_ktps,p50_us,p99_us,p25_us,p75_us
+motor_native,tpcc,SI,2,2,5000,4.62336,4.61323,190.502,4494.34,22.933,353.087
+motor_native,tpcc,SI,4,2,5000,9.36938,9.31822,190.89,4598.55,23.053,361.141
+motor_native,tpcc,SI,8,2,5000,19.617,19.3036,184.378,4654.72,22.3194,352.532
+motor_native,tpcc,SI,16,2,5000,36.3065,35.1193,203.332,5341.78,24.2278,389.452
+motor_varuna,tpcc,SI,2,2,5000,4.4009,4.38858,213.826,4650.76,25.218,382.371
+motor_varuna,tpcc,SI,4,2,5000,8.96916,8.90645,206.773,4745.6,25.3372,382.139
+motor_varuna,tpcc,SI,8,2,5000,18.9029,18.6242,193.753,4754.76,24.3905,367.083
+motor_varuna,tpcc,SI,16,2,5000,35.2339,34.0239,212.948,5466.91,26.1131,406.039

@@ -19,6 +19,7 @@ ISO=${ISO:-SI}
 CORO=${CORO:-2}
 ATTEMPTED_NUM=${ATTEMPTED_NUM:-5000}
 THREADS=${THREADS:-"2 4 8 16"}
+REPEATS=${REPEATS:-1}
 CSV=${CSV:-${MOTOR}/perf/motor_varuna_tpcc.csv}
 LOG_DIR=${MOTOR}/perf/logs
 META_PORT=12347
@@ -26,7 +27,13 @@ META_PORT=12347
 mkdir -p "${LOG_DIR}"
 
 if [[ ! -f ${CSV} ]]; then
-  printf '%s\n' 'system,benchmark,isolation,threads,coroutines,attempted_num,attempted_ktps,committed_ktps,p50_us,p99_us' > "${CSV}"
+  printf '%s\n' 'system,benchmark,isolation,threads,coroutines,attempted_num,attempted_ktps,committed_ktps,p50_us,p99_us,p25_us,p75_us,trial' > "${CSV}"
+else
+  header=$(head -n 1 "${CSV}")
+  case "${header}" in
+    *trial*) ;;
+    *) echo "CSV ${CSV} has no trial column; move it aside or set CSV to a new file" >&2; exit 1 ;;
+  esac
 fi
 
 sync_sources() {
@@ -93,24 +100,28 @@ start_memory_node() {
 append_result() {
   local system=$1
   local threads=$2
-  local log_file=$3
-  python3 - "${CSV}" "${system}" "${BENCH}" "${ISO}" "${threads}" "${CORO}" "${ATTEMPTED_NUM}" "${log_file}" <<'PY'
+  local trial=$3
+  local log_file=$4
+  python3 - "${CSV}" "${system}" "${BENCH}" "${ISO}" "${threads}" "${CORO}" "${ATTEMPTED_NUM}" "${trial}" "${log_file}" <<'PY'
 import re, sys
-csv_path, system, bench, iso, threads, coros, attempted, log_path = sys.argv[1:]
+csv_path, system, bench, iso, threads, coros, attempted, trial, log_path = sys.argv[1:]
 ansi = re.compile(r"\x1b\[[0-9;]*m")
 text = [ansi.sub("", line) for line in open(log_path, errors="replace").read().splitlines()]
-pat = re.compile(r"^Motor\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$")
+pat = re.compile(r"^Motor\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$")
 hits = [pat.match(line) for line in text]
 hits = [hit for hit in hits if hit]
 if len(hits) != 1:
     sys.exit(f"{log_path}: expected 1 Motor result line, found {len(hits)}")
-attempted_ktps, committed_ktps, p50, p99 = hits[0].groups()
+attempted_ktps, committed_ktps, p50, p99, p25, p75 = hits[0].groups()
 with open(csv_path, "a", encoding="utf-8", newline="\n") as handle:
     handle.write(
         f"{system},{bench},{iso},{threads},{coros},{attempted},"
-        f"{attempted_ktps},{committed_ktps},{p50},{p99}\n"
+        f"{attempted_ktps},{committed_ktps},{p50},{p99},{p25},{p75},{trial}\n"
     )
-print(f"{system} threads={threads} committed_ktps={committed_ktps} p50_us={p50} p99_us={p99}")
+print(
+    f"{system} threads={threads} trial={trial} committed_ktps={committed_ktps} "
+    f"p25_us={p25} p50_us={p50} p75_us={p75} p99_us={p99}"
+)
 PY
 }
 
@@ -118,14 +129,15 @@ run_client() {
   local variant=$1
   local system=$2
   local threads=$3
-  local log_file="${LOG_DIR}/${system}_t${threads}_c${CORO}.log"
+  local trial=$4
+  local log_file="${LOG_DIR}/${system}_t${threads}_c${CORO}_r${trial}.log"
   local run_dir="${MOTOR}/build-${variant}/compute_node/run"
   echo "client ${system} threads=${threads}"
   set +e
   (
     cd "${run_dir}"
     ulimit -l unlimited
-    timeout 180 stdbuf -oL -eL ./run "${BENCH}" "${threads}" "${CORO}" "${ISO}"
+    timeout 300 stdbuf -oL -eL ./run "${BENCH}" "${threads}" "${CORO}" "${ISO}"
   ) > "${log_file}" 2>&1
   local rc=$?
   set -e
@@ -134,7 +146,7 @@ run_client() {
     tail -n 60 "${log_file}" >&2 || true
     return 1
   fi
-  append_result "${system}" "${threads}" "${log_file}"
+  append_result "${system}" "${threads}" "${trial}" "${log_file}"
 }
 
 if [[ ${SKIP_BUILD:-0} != 1 ]]; then
@@ -168,17 +180,20 @@ if [[ -n ${VARIANTS:-} ]]; then
     esac
   done
 fi
-for spec in "${specs[@]}"; do
-  variant=${spec%% *}
-  system=${spec##* }
+# One repeat restarts the memory node for every (system, thread) point.
+# Native and R-AID share a thread count before the next repeat, so a pair
+# sits next to each other in time.
+for trial in $(seq 1 "${REPEATS}"); do
   for threads in ${THREADS}; do
-    # The memory node serves one compute connection. Restart it for every
-    # thread count so each point loads a fresh database.
-    echo "start memory node ${variant} for ${threads} threads"
-    start_memory_node "${variant}"
-    run_client "${variant}" "${system}" "${threads}"
+    for spec in "${specs[@]}"; do
+      variant=${spec%% *}
+      system=${spec##* }
+      echo "trial ${trial}/${REPEATS} ${system} threads=${threads}"
+      start_memory_node "${variant}"
+      run_client "${variant}" "${system}" "${threads}" "${trial}"
+    done
   done
-  stop_memory_node
 done
+stop_memory_node
 
 echo "csv ${CSV}"

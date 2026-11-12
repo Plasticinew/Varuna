@@ -41,6 +41,8 @@ extern std::vector<double> attemp_tp_vec;
 extern std::vector<double> tp_vec;
 extern std::vector<double> medianlat_vec;
 extern std::vector<double> taillat_vec;
+extern std::vector<double> q1lat_vec;
+extern std::vector<double> q3lat_vec;
 extern std::vector<double> delta_usage;
 
 extern std::vector<uint64_t> total_try_times;
@@ -118,8 +120,11 @@ void RecordTpLat(double msr_sec) {
   double tx_tput = (double)stat_committed_tx_total / msr_sec;
 
   std::sort(timer, timer + stat_committed_tx_total);
-  double percentile_50 = timer[stat_committed_tx_total / 2];
-  double percentile_99 = timer[stat_committed_tx_total * 99 / 100];
+  uint64_t ncommit = stat_committed_tx_total;
+  double percentile_25 = ncommit == 0 ? 0 : timer[ncommit / 4];
+  double percentile_50 = ncommit == 0 ? 0 : timer[ncommit / 2];
+  double percentile_75 = ncommit == 0 ? 0 : timer[ncommit * 3 / 4];
+  double percentile_99 = ncommit == 0 ? 0 : timer[ncommit * 99 / 100];
 
   mux.lock();
 
@@ -128,6 +133,8 @@ void RecordTpLat(double msr_sec) {
   tp_vec.push_back(tx_tput);
   medianlat_vec.push_back(percentile_50);
   taillat_vec.push_back(percentile_99);
+  q1lat_vec.push_back(percentile_25);
+  q3lat_vec.push_back(percentile_75);
 
   for (size_t i = 0; i < total_try_times.size(); i++) {
     // Records the total number of tried and committed txn in all threads
