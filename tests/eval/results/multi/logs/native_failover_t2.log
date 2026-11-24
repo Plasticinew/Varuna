@@ -1,0 +1,8 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:106] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...

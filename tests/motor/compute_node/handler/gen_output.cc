@@ -98,7 +98,7 @@ static void write_probe_snapshot(const std::string& path) {
 /////////////////////////////////////////////////////////
 
 void TimeStop(t_id_t thread_num_per_machine, int tp_probe_interval_us) {
-  const char* snapshot = std::getenv("VARUNA_PROBE_SNAPSHOT");
+  const char* snapshot = std::getenv("RAID_PROBE_SNAPSHOT");
   int ticks = 0;
   while (is_running) {
     usleep(tp_probe_interval_us);

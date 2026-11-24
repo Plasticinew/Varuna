@@ -1,0 +1,62 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0mDCT mlx5_2 gid_index=3 gid=0000000000000000:01010a0affff0000 dct_num=8693
+DCT mlx5_3 gid_index=3 gid=0000000000000000:02010a0affff0000 dct_num=6754
+[33m[meta_manager.cc:106] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=14811
+  target[0] ip=10.10.1.3 port=1145 dct=4862 lid=0 ah=0x7f7248157440
+  target[1] ip=10.10.1.4 port=1146 dct=6743 lid=0 ah=0x7f7248157550
+DCQP bind dci=0
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=5887
+  target[0] ip=10.10.1.3 port=1145 dct=4862 lid=0 ah=0x7f7250157200
+  target[1] ip=10.10.1.4 port=1146 dct=6743 lid=0 ah=0x7f7250157310
+DCQP bind dci=1
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=5112
+  target[0] ip=10.10.1.3 port=1145 dct=4862 lid=0 ah=0x7f7248157f20
+  target[1] ip=10.10.1.4 port=1146 dct=6743 lid=0 ah=0x7f72482acca0
+[33m[QP.hpp:42] RCQP created! local_addr: 140129046245392, remote_addr: 139980216356880, remote_rkey: 47616
+[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=4877
+  target[0] ip=10.10.1.3 port=1145 dct=4862 lid=0 ah=0x7f725046fdf0
+  target[1] ip=10.10.1.4 port=1146 dct=6743 lid=0 ah=0x7f725046ff00
+[33m[QP.hpp:42] RCQP created! local_addr: 140129046245392, remote_addr: 139980216356880, remote_rkey: 47616
+[0mStart switch on device 0 at time 1795509452265315853
+EVENT t_ns=1795509452265378100 wall_ns=1795509452265378060 name=switch_start device=0
+Start switch on device 0 at time 1795509452265387768
+EVENT t_ns=1795509452265401414 wall_ns=1795509452265401374 name=switch_start device=0
+Connecting backup path nic=1 dst=10.10.1.4:1146
+EVENT t_ns=1795509452265407566 wall_ns=1795509452265407536 name=rc_connect_begin device=1
+Connecting backup path nic=1 dst=10.10.1.4:1146
+EVENT t_ns=1795509452265413657 wall_ns=1795509452265413006 name=rc_connect_begin device=1
+QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=14068
+  target[0] ip=10.10.1.3 port=1145 dct=4862 lid=0 ah=0x7f725046fdf0
+  target[1] ip=10.10.1.4 port=1146 dct=6743 lid=0 ah=0x7f725046ff00
+EVENT t_ns=1795509453656406428 wall_ns=1795509453656406397 name=rc_ready device=1
+Switched to device 1 requestor_ready=1 dcqp=0
+recovery_transport=RC device=1 rc_ready=1
+QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=6074
+  target[0] ip=10.10.1.3 port=1145 dct=4862 lid=0 ah=0x7f7248157f20
+  target[1] ip=10.10.1.4 port=1146 dct=6743 lid=0 ah=0x7f72482acca0
+EVENT t_ns=1795509453663851834 wall_ns=1795509453663851794 name=rc_ready device=1
+Switched to device 1 requestor_ready=1 dcqp=0
+recovery_transport=RC device=1 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=476 drained=0 wall_ns=1795509453678887207 fail=0
+Finish recovery device=1 mode=SELECTIVE inflight=476 rexmit=476 skip=0 cas=0 wake=471 rc=0 drained=0 logged=0 at 1795509453678894150
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=472 drained=0 wall_ns=1795509453686236953 fail=0
+Finish recovery device=1 mode=SELECTIVE inflight=472 rexmit=472 skip=0 cas=0 wake=472 rc=0 drained=0 logged=0 at 1795509453686244107
+TPCC_CHECK begin snap=29394
+TPCC_CHECK_YTD w=1 w_ytd=46145968.00 sum_d_ytd=46084737.50 delta=61230.50 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=20 orders=12671 order_missing=0 order_ahead=0 order_bad=0 ol_bad=0 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=61230.50
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 2.09106 1.96285 204.133 6528.87 51.5665 591.045
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-24@1:37:39.txt

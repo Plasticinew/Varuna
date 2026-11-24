@@ -1,11 +1,11 @@
-# Motor TPC-C test (Varuna)
+# Motor TPC-C test (R-AID)
 
 Vendored from https://github.com/Plasticinew/Motor_Zep.git and linked against this repo's `libzQP.a`.
 
 Two CloudLab nodes: node-0 is the compute node, node-1 is the memory node. Dual-NIC IPs must match `config/zrdma_*.json`.
 
 ```bash
-# node-0: build Varuna runtime first
+# node-0: build R-AID runtime first
 cmake -S /users/X1aoyang/Varuna -B /users/X1aoyang/Varuna/build
 cmake --build /users/X1aoyang/Varuna/build -j
 

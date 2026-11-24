@@ -1,0 +1,201 @@
+DCT mlx5_2 gid_index=3 gid=0000000000000000:01010a0affff0000 dct_num=22743
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=12628
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x55ebd1238e90
+DCQP bind dci=0
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=6266
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x55ebd1218450
+Start switch on device 0 at time 1795524788630049042
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524788630326353 fail=1
+[RetransmitEval WRITE blind_retransmit 1/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=1
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=10570
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c042900
+Start switch on device 0 at time 1795524793999882738
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524794000133219 fail=1
+[RetransmitEval WRITE blind_retransmit 2/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=2
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=10540
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c021d10
+Start switch on device 0 at time 1795524800442446921
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524800442649142 fail=1
+[RetransmitEval WRITE blind_retransmit 3/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=3
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15886
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c063bb0
+Start switch on device 0 at time 1795524806884933936
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524806885169669 fail=1
+[RetransmitEval WRITE blind_retransmit 4/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=4
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=11491
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c0a51c0
+Start switch on device 0 at time 1795524813327542275
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524813327883457 fail=1
+[RetransmitEval WRITE blind_retransmit 5/12] pre=0 post=1 err=1 (stale_write_overwrite)
+DCQP bind dci=5
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15260
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c0e6770
+Start switch on device 0 at time 1795524820843887581
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524820844225517 fail=1
+[RetransmitEval WRITE blind_retransmit 6/12] pre=0 post=1 err=1 (stale_write_overwrite)
+DCQP bind dci=6
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=16453
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c127bf0
+Start switch on device 0 at time 1795524827286412135
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524827286729512 fail=1
+[RetransmitEval WRITE blind_retransmit 7/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=7
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=10609
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c169000
+Start switch on device 0 at time 1795524833729030873
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524833729352367 fail=1
+[RetransmitEval WRITE blind_retransmit 8/12] pre=0 post=1 err=1 (stale_write_overwrite)
+DCQP bind dci=8
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15420
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c1aa3c0
+Start switch on device 0 at time 1795524841245138810
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524841245408186 fail=1
+[RetransmitEval WRITE blind_retransmit 9/12] pre=0 post=1 err=1 (stale_write_overwrite)
+DCQP bind dci=9
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=10156
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c1eb8f0
+Start switch on device 0 at time 1795524847687818895
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524847688216603 fail=1
+[RetransmitEval WRITE blind_retransmit 10/12] pre=0 post=1 err=1 (stale_write_overwrite)
+DCQP bind dci=10
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=16060
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c22cd30
+Start switch on device 0 at time 1795524855204166764
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524855204551087 fail=1
+[RetransmitEval WRITE blind_retransmit 11/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=11
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15026
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c26e0b0
+Start switch on device 0 at time 1795524861646585921
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524861647046367 fail=1
+[RetransmitEval WRITE blind_retransmit 12/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=12
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15309
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c2af5a0
+[RetransmitEval Summary] workload=write_concurrent mode=blind_retransmit trials=12 ok=7 errors=5 error_rate=41.7% (pre=0 post=12)
+Start switch on device 0 at time 1795524869163001689
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524869163450163 fail=1
+[RetransmitEval WRITE raid_selective 1/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=13
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=14983
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c2f09b0
+Start switch on device 0 at time 1795524875606201247
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524875606736082 fail=1
+[RetransmitEval WRITE raid_selective 2/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=14
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15805
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c331dc0
+Start switch on device 0 at time 1795524882048091468
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524882048663854 fail=1
+[RetransmitEval WRITE raid_selective 3/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=15
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=10801
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c373180
+Start switch on device 0 at time 1795524888490443945
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524888490950959 fail=1
+[RetransmitEval WRITE raid_selective 4/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=16
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=11216
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c3b56d0
+Start switch on device 0 at time 1795524894933138762
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524894933770621 fail=1
+[RetransmitEval WRITE raid_selective 5/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=17
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15587
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c3f6c80
+Start switch on device 0 at time 1795524902449265055
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524902449902754 fail=1
+[RetransmitEval WRITE raid_selective 6/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=18
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=14393
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c438090
+Start switch on device 0 at time 1795524909965709812
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524909966327093 fail=1
+[RetransmitEval WRITE raid_selective 7/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=19
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=14629
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c4794a0
+Start switch on device 0 at time 1795524916408303207
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524916408973738 fail=1
+[RetransmitEval WRITE raid_selective 8/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=20
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=11008
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c4ba8b0
+Start switch on device 0 at time 1795524922850881130
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524922851580626 fail=1
+[RetransmitEval WRITE raid_selective 9/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=21
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=10269
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c4fbcc0
+Start switch on device 0 at time 1795524929293301312
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524929294047025 fail=1
+[RetransmitEval WRITE raid_selective 10/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=22
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=16425
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c53d0d0
+Start switch on device 0 at time 1795524936810642739
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524936811393000 fail=1
+[RetransmitEval WRITE raid_selective 11/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=23
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=14303
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c57e4e0
+Start switch on device 0 at time 1795524944325930028
+No healthy backup NIC from device 0, stay on current path
+recovery_transport=RC device=0 rc_ready=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795524944326731725 fail=1
+[RetransmitEval WRITE raid_selective 12/12] pre=0 post=1 err=0 (none)
+DCQP bind dci=24
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=15013
+  target[0] ip=10.10.1.3 port=1145 dct=5900 lid=0 ah=0x7f362c5bf8f0
+[RetransmitEval Summary] workload=write_concurrent mode=raid_selective trials=12 ok=12 errors=0 error_rate=0.0% (pre=0 post=12)
+[RetransmitEval] wrote /users/X1aoyang/Varuna/tests/eval/results/rdma_tcp/retransmit_write.csv

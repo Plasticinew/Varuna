@@ -1,8 +1,8 @@
-# Varuna
+# R-AID
 
-Varuna 是论文 **“Varuna: Enabling Failure-Type Aware RDMA Failover”** 的研究原型，目标是在 RDMA 链路故障或链路抖动时，实现故障类型感知、语义正确且低开销的快速切换。
+R-AID 是论文 **“R-AID: Enabling Failure-Type Aware RDMA Failover”** 的研究原型，目标是在 RDMA 链路故障或链路抖动时，实现故障类型感知、语义正确且低开销的快速切换。
 
-论文全文见 [`docs/Varuna.pdf`](docs/Varuna.pdf)。本仓库实现论文中的 RDMA 运行时、故障恢复机制和微基准测试，并在 [`tests/motor`](tests/motor) 中集成 Motor/TPC-C 作为应用层测试（来源：[Motor_Zep](https://github.com/Plasticinew/Motor_Zep.git)）。
+论文全文见 [`docs/R-AID.pdf`](docs/R-AID.pdf)。本仓库实现论文中的 RDMA 运行时、故障恢复机制和微基准测试，并在 [`tests/motor`](tests/motor) 中集成 Motor/TPC-C 作为应用层测试（来源：[Motor_Zep](https://github.com/Plasticinew/Motor_Zep.git)）。
 
 仓库当前主要用于论文原型验证和性能实验，尚不是开箱即用的通用 RDMA SDK。示例程序包含实验环境相关的网卡名称、IP 地址和链路启停操作，运行前请先阅读[注意事项](#注意事项)。
 
@@ -13,7 +13,7 @@ Varuna 是论文 **“Varuna: Enabling Failure-Type Aware RDMA Failover”** 的
 - **Pre-failure request**：请求尚未在 responder 执行，必须在备用路径上重新发送。
 - **Post-failure request**：请求已经在 responder 执行，但 ACK 或返回值在链路故障中丢失，不应盲目重传。
 
-盲目重传 post-failure 请求不仅浪费恢复带宽，还可能重复执行 write、CAS、fetch-and-add 等非幂等操作，破坏远端状态或事务一致性。Varuna 的目标是识别每个 in-flight 请求属于哪一类，只重传 pre-failure 请求，并恢复 post-failure 请求的执行结果。
+盲目重传 post-failure 请求不仅浪费恢复带宽，还可能重复执行 write、CAS、fetch-and-add 等非幂等操作，破坏远端状态或事务一致性。R-AID 的目标是识别每个 in-flight 请求属于哪一类，只重传 pre-failure 请求，并恢复 post-failure 请求的执行结果。
 
 ```text
 正常路径：Application -> vQP -> primary RCQP -> Responder
@@ -34,9 +34,9 @@ Varuna 是论文 **“Varuna: Enabling Failure-Type Aware RDMA Failover”** 的
 
 ### 1. Compact Completion Logging
 
-Varuna 在 requester 保存本地 request log，并在 responder 保存 completion log。对于需要保护的请求，运行时在原始操作后追加一个有序的 inline RDMA write，将时间戳和请求标识写入远端 completion log。
+R-AID 在 requester 保存本地 request log，并在 responder 保存 completion log。对于需要保护的请求，运行时在原始操作后追加一个有序的 inline RDMA write，将时间戳和请求标识写入远端 completion log。
 
-故障恢复时，Varuna读取远端 completion log，并与本地尚未完成的 request log 对比：
+故障恢复时，R-AID读取远端 completion log，并与本地尚未完成的 request log 对比：
 
 - 日志不匹配表示原请求没有执行，属于 pre-failure，需要重传；
 - 日志匹配表示原请求已执行，属于 post-failure，不应再次执行。
@@ -65,7 +65,7 @@ CAS 等原子操作不仅需要判断是否执行，还需要恢复原本应返�
 
 ### 4. Multi-NIC Memory Registration
 
-同一块内存需要在每块 NIC 的 protection domain 中分别注册。Varuna 为一个逻辑 MR 保存各 NIC 对应的 MR、`lkey` 和 `rkey`，切换路径时自动选择当前 NIC 的 key，避免故障时重新注册内存。相关实现位于 `mr_create()`、`mr_malloc_create()`、`zPD::m_mrs`、`zPD::m_lkey_table` 和 `rkeyTable`。
+同一块内存需要在每块 NIC 的 protection domain 中分别注册。R-AID 为一个逻辑 MR 保存各 NIC 对应的 MR、`lkey` 和 `rkey`，切换路径时自动选择当前 NIC 的 key，避免故障时重新注册内存。相关实现位于 `mr_create()`、`mr_malloc_create()`、`zPD::m_mrs`、`zPD::m_lkey_table` 和 `rkeyTable`。
 
 ## 论文与代码对应
 
@@ -85,7 +85,7 @@ CAS 等原子操作不仅需要判断是否执行，还需要恢复原本应返�
 
 以下数字来自论文实验，不代表已在任意环境中运行本仓库即可直接复现：
 
-- 在真实事务负载中，Varuna 的稳态平均延迟开销约为 0.6%–10%。
+- 在真实事务负载中，R-AID 的稳态平均延迟开销约为 0.6%–10%。
 - 对 4 KiB/64 KiB 批量请求，恢复时间相较统一重传方案降低约 52.2%/64.5%。
 - 在 64 KiB 请求实验中，恢复阶段传输的数据量约为统一重传方案的 25.4%。
 - 论文中的 CAS 故障注入和事务集成实验报告了 100% 的恢复正确率。
@@ -118,7 +118,7 @@ CAS 等原子操作不仅需要判断是否执行，还需要恢复原本应返�
 │   └── latency_test.cc     # 延迟、带宽和恢复测试
 ├── config/                 # 本地节点、目标节点和网络配置示例
 ├── docs/
-│   └── Varuna.pdf          # 项目对应论文
+│   └── R-AID.pdf          # 项目对应论文
 └── scripts/                # OFED、网卡参数和 HugePage 辅助脚本
 ```
 

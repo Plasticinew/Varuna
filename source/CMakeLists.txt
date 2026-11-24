@@ -6,6 +6,27 @@ set(BASE_SOURCE zQP.cc ib.cc)
 add_library(zQP STATIC ${BASE_SOURCE})
 target_link_libraries(zQP ibverbs rdmacm pthread rt mlx5 tbb profiler)
 
+set(RAID_SOURCE
+    raid/health_monitor.cc
+    raid/completion_log.cc
+    raid/tcp_transport.cc
+    raid/rdma_transport.cc
+    raid/channel.cc
+    raid/engine.cc
+)
+
+add_library(raid STATIC ${RAID_SOURCE})
+target_link_libraries(raid zQP pthread)
+
+add_executable(raid_demo raid_demo.cc)
+target_link_libraries(raid_demo raid)
+
+add_executable(raid_transport_test ${CMAKE_SOURCE_DIR}/tests/raid_transport_test.cc)
+target_link_libraries(raid_transport_test raid)
+
+add_executable(raid_rdma_tcp_eval ${CMAKE_SOURCE_DIR}/tests/eval/raid_rdma_tcp_eval.cc)
+target_link_libraries(raid_rdma_tcp_eval raid)
+
 add_executable(zServer zServer.cc)
 target_link_libraries(zServer zQP )
 

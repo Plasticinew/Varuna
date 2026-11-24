@@ -1,0 +1,16 @@
+[RUN ] TestHealthMonitorStateMachine
+[PASS] TestHealthMonitorStateMachine
+[RUN ] TestPureTcpEngineEndToEnd
+[PASS] TestPureTcpEngineEndToEnd
+[RUN ] TestAutoDowngradePreFailure
+[PASS] TestAutoDowngradePreFailure
+[RUN ] TestAutoDowngradePostFailureExactlyOnce
+[PASS] TestAutoDowngradePostFailureExactlyOnce
+[RUN ] TestAutoUpgradeWithQuiesceBarrier
+[PASS] TestAutoUpgradeWithQuiesceBarrier
+[RUN ] TestSoftFaultRttDowngrade
+[PASS] TestSoftFaultRttDowngrade
+[RUN ] TestTransportPolicyEnforcement
+[PASS] TestTransportPolicyEnforcement
+
+All 7 R-AID RDMA/TCP transport tests passed!

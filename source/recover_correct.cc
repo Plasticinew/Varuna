@@ -305,13 +305,13 @@ int main(int argc, char **argv)
     if (argc < 3)
     {
         printf("Usage: %s <local_config> <target_config>\n", argv[0]);
-        printf("Env: VARUNA_FAULT=none|cn_ip|cn_ifconfig|cn_rdma|mn_ip|both_ip|cn_flap|mn_flap\n");
-        printf("     VARUNA_FAULT_PHASE=write|cas|both|async  VARUNA_FAULT_AFTER VARUNA_FAULT_DELAY_US\n");
+        printf("Env: RAID_FAULT=none|cn_ip|cn_ifconfig|cn_rdma|mn_ip|both_ip|cn_flap|mn_flap\n");
+        printf("     RAID_FAULT_PHASE=write|cas|both|async  RAID_FAULT_AFTER RAID_FAULT_DELAY_US\n");
         return 2;
     }
 
-    int nslots = env_int("VARUNA_NSLOTS", 128);
-    int fault_after = env_int("VARUNA_FAULT_AFTER", 32);
+    int nslots = env_int("RAID_NSLOTS", 128);
+    int fault_after = env_int("RAID_FAULT_AFTER", 32);
     if (nslots < 8)
     {
         nslots = 8;
@@ -330,16 +330,16 @@ int main(int argc, char **argv)
     }
 
     FaultPlan plan;
-    plan.mode = env_str("VARUNA_FAULT", "cn_ip");
-    plan.mn_ssh = env_str("VARUNA_MN_SSH", "node-1.x1aoyang-314032.adslremotememory-pg0.utah.cloudlab.us");
+    plan.mode = env_str("RAID_FAULT", "cn_ip");
+    plan.mn_ssh = env_str("RAID_MN_SSH", "node-1.x1aoyang-314032.adslremotememory-pg0.utah.cloudlab.us");
     plan.cn_if = local_cfg.eth_names[0];
-    plan.mn_if = env_str("VARUNA_MN_IFACE", "ens3f0");
+    plan.mn_if = env_str("RAID_MN_IFACE", "ens3f0");
     plan.cn_ip = local_cfg.ips[0] + "/24";
-    plan.mn_ip = env_str("VARUNA_MN_IP", "10.10.1.2/24");
+    plan.mn_ip = env_str("RAID_MN_IP", "10.10.1.2/24");
     plan.mlx = local_cfg.mlx_names[0] + "/1";
-    plan.delay_us = env_int("VARUNA_FAULT_DELAY_US", 0);
-    plan.flap_us = env_int("VARUNA_FLAP_US", 200000);
-    plan.settle_us = env_int("VARUNA_FAULT_SETTLE_US", 0);
+    plan.delay_us = env_int("RAID_FAULT_DELAY_US", 0);
+    plan.flap_us = env_int("RAID_FLAP_US", 200000);
+    plan.settle_us = env_int("RAID_FAULT_SETTLE_US", 0);
     g_plan = plan;
     g_cn_if = plan.cn_if;
     g_mn_ssh = plan.mn_ssh;
@@ -351,7 +351,7 @@ int main(int argc, char **argv)
     restore_paths();
     usleep(500000);
 
-    std::string phase = env_str("VARUNA_FAULT_PHASE", "write");
+    std::string phase = env_str("RAID_FAULT_PHASE", "write");
     printf("recover_correct fault=%s phase=%s nslots=%d fault_after=%d delay_us=%d\n",
            plan.mode.c_str(), phase.c_str(), nslots, fault_after, plan.delay_us);
 

@@ -44,7 +44,7 @@ void nic_shutdown_handler()
     {
         return;
     }
-    const char *v = getenv("VARUNA_INJECT_FAULT");
+    const char *v = getenv("RAID_INJECT_FAULT");
     if (v != NULL && v[0] == '0')
     {
         return;

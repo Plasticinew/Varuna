@@ -1,0 +1,150 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0mDCT mlx5_2 gid_index=3 gid=0000000000000000:01010a0affff0000 dct_num=6293
+DCT mlx5_3 gid_index=3 gid=0000000000000000:02010a0affff0000 dct_num=6682
+[33m[meta_manager.cc:106] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=15009
+  target[0] ip=10.10.1.3 port=1145 dct=4778 lid=0 ah=0x7f20d8157440
+  target[1] ip=10.10.1.4 port=1146 dct=6683 lid=0 ah=0x7f20d8157550
+DCQP bind dci=0
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=6068
+  target[0] ip=10.10.1.3 port=1145 dct=4778 lid=0 ah=0x7f20d0157200
+  target[1] ip=10.10.1.4 port=1146 dct=6683 lid=0 ah=0x7f20d0157310
+DCQP bind dci=1
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=4739
+  target[0] ip=10.10.1.3 port=1145 dct=4778 lid=0 ah=0x7f20d8157f20
+  target[1] ip=10.10.1.4 port=1146 dct=6683 lid=0 ah=0x7f20d82acca0
+[33m[QP.hpp:42] RCQP created! local_addr: 139779151663120, remote_addr: 140405817843728, remote_rkey: 47616
+[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=4214
+  target[0] ip=10.10.1.3 port=1145 dct=4778 lid=0 ah=0x7f20d046fdf0
+  target[1] ip=10.10.1.4 port=1146 dct=6683 lid=0 ah=0x7f20d046ff00
+[33m[QP.hpp:42] RCQP created! local_addr: 139779151663120, remote_addr: 140405817843728, remote_rkey: 47616
+[0mStart switch on device 0 at time 1795509062495407548
+EVENT t_ns=1795509062495460247 wall_ns=1795509062495460187 name=switch_start device=0
+Start switch on device 0 at time 1795509062495407408
+Failover using DCQP on nic=1 (RC rebuild in background)
+EVENT t_ns=1795509062495479303 wall_ns=1795509062495479273 name=dcqp_active device=1
+EVENT t_ns=1795509062495482680 wall_ns=1795509062495482649 name=rc_connect_begin device=1
+EVENT t_ns=1795509062495477360 wall_ns=1795509062495477249 name=switch_start device=0
+Failover using DCQP on nic=1 (RC rebuild in background)
+EVENT t_ns=1795509062495493510 wall_ns=1795509062495493480 name=dcqp_active device=1
+EVENT t_ns=1795509062495496716 wall_ns=1795509062495496686 name=rc_connect_begin device=1
+Switched to device 1 requestor_ready=0 dcqp=1
+Switched to device 1 requestor_ready=0 dcqp=1
+recovery_transport=DCQP device=1 rc_ready=0
+recovery_transport=DCQP device=1 rc_ready=0
+DCQP read ok device=1 at 1795509062495770470 lkey=860702 rkey=772553 len=16384
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6945 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6948 result=6948 rc=0
+FULL retransmit CAS cmp=0 swap=6950 result=0 rc=0
+RECOVERY_STAT mode=FULL correct=133 incorrect=136 reads=573 drained=0 wall_ns=1795509062504577532 fail=0
+Finish recovery device=1 mode=FULL inflight=842 rexmit=842 skip=0 cas=61 wake=626 rc=0 drained=0 logged=107 at 1795509062504581920
+DCQP write path=pipeline device=1 dci=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+FULL retransmit CAS cmp=0 swap=6946 result=6946 rc=0
+RECOVERY_STAT mode=FULL correct=0 incorrect=19 reads=656 drained=0 wall_ns=1795509062521956394 fail=0
+Finish recovery device=1 mode=FULL inflight=675 rexmit=675 skip=0 cas=19 wake=653 rc=0 drained=0 logged=0 at 1795509062521960742
+DCQP write path=pipeline device=1 dci=1
+QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=14890
+  target[0] ip=10.10.1.3 port=1145 dct=4778 lid=0 ah=0x7f20d8157f20
+  target[1] ip=10.10.1.4 port=1146 dct=6683 lid=0 ah=0x7f20d82acca0
+EVENT t_ns=1795509065313754430 wall_ns=1795509065313754390 name=rc_ready device=1
+Switched back to RCQP on nic=1 at time 1795509065313756885
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=5920
+  target[0] ip=10.10.1.3 port=1145 dct=4778 lid=0 ah=0x7f20d046fdf0
+  target[1] ip=10.10.1.4 port=1146 dct=6683 lid=0 ah=0x7f20d046ff00
+EVENT t_ns=1795509065320874974 wall_ns=1795509065320874934 name=rc_ready device=1
+Switched back to RCQP on nic=1 at time 1795509065320877188
+TPCC_CHECK begin snap=29327
+TPCC_CHECK_NOTE w=1 d=8 o=653 kind=ol_extra ol_cnt=9 extra_i_id=4015
+TPCC_CHECK_YTD w=1 w_ytd=46030292.00 sum_d_ytd=45976504.00 delta=53788.00 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=20 orders=12648 order_missing=0 order_ahead=0 order_bad=0 ol_bad=1 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=53788.00
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 2.43109 2.27216 210.476 8697.31 58.7855 684.26
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-24@1:31:8.txt

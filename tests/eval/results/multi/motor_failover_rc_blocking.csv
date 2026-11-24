@@ -1,0 +1,6 @@
+trial,system,correct,incorrect,aborted,consistency_pass,recovery_us,detect_us,rc_ready_us
+1,motor_rc_blocking,305,0,0,1,1640825.968,1620516.752,1630309.234
+2,motor_rc_blocking,510,7,0,1,1791043.970,1359134.854,1787592.999
+3,motor_rc_blocking,769,26,0,1,1641534.269,1601276.184,1636603.899
+4,motor_rc_blocking,708,14,0,1,1506080.162,1772426.536,1502600.336
+5,motor_rc_blocking,0,0,1,1,,2056936.212,1391028.337

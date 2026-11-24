@@ -2,7 +2,7 @@ schema: spec-driven
 
 context: |
   Language: zh
-  本仓库是 Varuna（RDMA failover 运行时）。非平凡改动先走 OpenSpec：proposal → specs → design → tasks，再改代码。
+  本仓库是 R-AID（RDMA/TCP 容错与自动升降级运行时）。非平凡改动先走 OpenSpec：proposal → specs → design → tasks，再改代码。
   所有 OpenSpec 产物用中文撰写，方便阅读；结构标题（Why / Requirement / Scenario）和 SHALL/MUST 保留英文。
   实现时以 specs 为准，不要把 CQ 当持久日志，也不要在恢复路径上现场倒对端 CQ。
 

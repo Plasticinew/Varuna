@@ -1,11 +1,11 @@
 // HERD request-path measurements.
 //
-// Native posts one 64-byte RC WRITE. Varuna posts one WRITE_WITH_IMM; the
+// Native posts one 64-byte RC WRITE. R-AID posts one WRITE_WITH_IMM; the
 // immediate packs a 16-bit stamp and the slot, and the server stores that
 // stamp in the completion log when the receive completion arrives. Blind
-// recovery always posts the request again. Varuna recovery RDMA-reads the
+// recovery always posts the request again. R-AID recovery RDMA-reads the
 // log and posts the request again only when the stamp is absent. Both the
-// log read and a Varuna replay go through a DCI to the server DCT.
+// log read and a R-AID replay go through a DCI to the server DCT.
 //
 //   herd_rpc_bench server <bind_ip> <port> <ib_dev>
 //   herd_rpc_bench perf <server_ip> <port> <ib_dev> <seconds>
@@ -346,12 +346,14 @@ Exch handshake(Conn *c, const Exch &mine) {
     return peer;
 }
 
-void post_write(Conn *c, void *local, uint32_t len, uint64_t remote, bool with_imm, uint32_t imm_host) {
+void post_write(Conn *c, void *local, uint32_t len, uint64_t remote, bool with_imm, uint32_t imm_host,
+                uint64_t wr_id = 0) {
     ibv_sge sge{};
     sge.addr = reinterpret_cast<uintptr_t>(local);
     sge.length = len;
     sge.lkey = c->mr->lkey;
     ibv_send_wr wr{};
+    wr.wr_id = wr_id;
     wr.sg_list = &sge;
     wr.num_sge = 1;
     wr.opcode = with_imm ? IBV_WR_RDMA_WRITE_WITH_IMM : IBV_WR_RDMA_WRITE;
@@ -607,14 +609,14 @@ HerdRequest *req_slot(Conn *c, int slot) {
     return reinterpret_cast<HerdRequest *>(static_cast<unsigned char *>(c->buf)) + slot;
 }
 
-void post_request_at(Conn *c, int slot, const HerdRequest &req, uint32_t stamp) {
+void post_request_at(Conn *c, int slot, const HerdRequest &req, uint32_t stamp, uint64_t wr_id = 0) {
     HerdRequest *local = req_slot(c, slot);
     std::memcpy(local, &req, sizeof(req));
     uint64_t remote = c->remote_addr + field_off(slot, offsetof(Slot, req));
     if (stamp == 0) {
-        post_write(c, local, sizeof(req), remote, false, 0);
+        post_write(c, local, sizeof(req), remote, false, 0, wr_id);
     } else {
-        post_write(c, local, sizeof(req), remote, true, pack_imm(slot, stamp));
+        post_write(c, local, sizeof(req), remote, true, pack_imm(slot, stamp), wr_id);
     }
 }
 
@@ -851,7 +853,7 @@ uint64_t dc_read_log(Ends *e, int slot, uint32_t stamp) {
         if (got == stamp) {
             return got;
         }
-    } while (now_ns() - start < 1000000ull);
+    } while (now_ns() - start < 50000ull);
     return got;
 }
 
@@ -877,11 +879,17 @@ void reconnect_primary(Ends *e) {
     }
 }
 
-void run_perf(const char *ip, int port, const char *dev, double seconds) {
+void run_perf(const char *ip, int port, const char *dev, double seconds, int depth) {
+    if (depth < 1) {
+        depth = 1;
+    }
+    if (depth > kBurst) {
+        depth = kBurst;
+    }
     Ends e = connect_all(ip, port, dev, dev);
     HerdRequest sample = make_put(1);
     for (int i = 0; i < 200; i++) {
-        post_request_at(&e.primary, 0, sample, 0);
+        post_request_at(&e.primary, 0, sample, 0, 0);
         wait_cqes(&e.primary, 1);
     }
     auto measure = [&](const char *name, bool imm) {
@@ -890,12 +898,47 @@ void run_perf(const char *ip, int port, const char *dev, double seconds) {
         uint64_t t_start = now_ns();
         uint64_t t_end = t_start + static_cast<uint64_t>(seconds * 1e9);
         uint64_t ops = 0;
-        while (now_ns() < t_end) {
-            uint64_t t0 = now_ns();
-            post_request_at(&e.primary, 0, sample, imm ? 1u : 0u);
-            wait_cqes(&e.primary, 1);
-            lat.push_back(now_ns() - t0);
-            ops++;
+        if (depth == 1) {
+            while (now_ns() < t_end) {
+                uint64_t t0 = now_ns();
+                post_request_at(&e.primary, 0, sample, imm ? 1u : 0u, 0);
+                wait_cqes(&e.primary, 1);
+                lat.push_back(now_ns() - t0);
+                ops++;
+            }
+        } else {
+            uint64_t posted_ns[kBurst]{};
+            int inflight = 0;
+            for (int s = 0; s < depth; s++) {
+                posted_ns[s] = now_ns();
+                post_request_at(&e.primary, s, sample, imm ? 1u : 0u, static_cast<uint64_t>(s));
+                inflight++;
+            }
+            ibv_wc wc[kBurst]{};
+            while (now_ns() < t_end) {
+                int n = ibv_poll_cq(e.primary.cq, depth, wc);
+                if (n < 0) {
+                    die("ibv_poll_cq");
+                }
+                if (n == 0) {
+                    continue;
+                }
+                uint64_t now = now_ns();
+                for (int i = 0; i < n; i++) {
+                    if (wc[i].status != IBV_WC_SUCCESS) {
+                        std::fprintf(stderr, "CQE status %s\n", ibv_wc_status_str(wc[i].status));
+                        std::exit(1);
+                    }
+                    int s = static_cast<int>(wc[i].wr_id);
+                    lat.push_back(now - posted_ns[s]);
+                    ops++;
+                    posted_ns[s] = now;
+                    post_request_at(&e.primary, s, sample, imm ? 1u : 0u, static_cast<uint64_t>(s));
+                }
+            }
+            if (inflight > 0) {
+                wait_cqes(&e.primary, inflight);
+            }
         }
         double sec = static_cast<double>(now_ns() - t_start) / 1e9;
         uint64_t p25 = percentile(lat, 25);
@@ -903,8 +946,8 @@ void run_perf(const char *ip, int port, const char *dev, double seconds) {
         uint64_t p75 = percentile(lat, 75);
         uint64_t p99 = percentile(lat, 99);
         std::printf(
-            "PERF system=%s ops=%lu seconds=%.6f kops=%.3f p25_ns=%lu p50_ns=%lu p75_ns=%lu p99_ns=%lu\n",
-            name, static_cast<unsigned long>(ops), sec, ops / sec / 1000.0, static_cast<unsigned long>(p25),
+            "PERF system=%s depth=%d ops=%lu seconds=%.6f kops=%.3f p25_ns=%lu p50_ns=%lu p75_ns=%lu p99_ns=%lu\n",
+            name, depth, static_cast<unsigned long>(ops), sec, ops / sec / 1000.0, static_cast<unsigned long>(p25),
             static_cast<unsigned long>(p50), static_cast<unsigned long>(p75), static_cast<unsigned long>(p99));
         std::fflush(stdout);
     };
@@ -948,11 +991,19 @@ void run_correct(const char *ip, int port, const char *dev, int trials) {
                 tokens[s] = static_cast<uint64_t>(policy + 1) * 10000000ull +
                             static_cast<uint64_t>(trial) * static_cast<uint64_t>(kBurst) + static_cast<uint64_t>(s + 1);
             }
-            for (int s = 0; s < kBurst; s++) {
+            // Split each in-flight burst into post-failure (delivered before QP ERR)
+            // and pre-failure (flushed by QP ERR before reaching the server).
+            int split = (trial % (kBurst - 1)) + 1;
+            for (int s = 0; s < split; s++) {
                 uint32_t stamp = static_cast<uint32_t>(trial * kBurst + s + 1);
                 post_request_at(&e.primary, s, make_put(tokens[s]), policy == 2 ? stamp : 0u);
             }
+            spin_ns(30000);
             qp_to_err(&e.primary);
+            for (int s = split; s < kBurst; s++) {
+                uint32_t stamp = static_cast<uint32_t>(trial * kBurst + s + 1);
+                post_request_at(&e.primary, s, make_put(tokens[s]), policy == 2 ? stamp : 0u);
+            }
             drain_cq(&e.primary);
             spin_ns(300000);
             int replay_wq = 0;
@@ -987,18 +1038,20 @@ void run_correct(const char *ip, int port, const char *dev, int trials) {
     send_line(e.fd, "QUIT\n");
 }
 
-void run_timeline(const char *ip, int port, const char *primary_dev, const char *backup_dev, int record_ms, int fail_ms) {
+void run_timeline(const char *ip, int port, const char *primary_dev, const char *backup_dev, int record_ms, int fail_ms,
+                  const char *mode) {
+    bool rc_rebuild = std::strcmp(mode, "rc_rebuild") == 0;
     Ends e = connect_all(ip, port, primary_dev, backup_dev);
     Conn *cur = &e.primary;
     HerdRequest sample = make_put(1);
     for (int i = 0; i < 1000; i++) {
-        post_request_at(cur, 0, sample, 1);
+        post_request_at(cur, 0, sample, rc_rebuild ? 0u : 1u);
         wait_cqes(cur, 1);
     }
     const uint64_t bucket_ns = 100000ull;
     uint64_t record_ns = static_cast<uint64_t>(record_ms) * 1000000ull;
     uint64_t fail_ns = static_cast<uint64_t>(fail_ms) * 1000000ull;
-    int bins_n = static_cast<int>(record_ns / bucket_ns) + 2;
+    int bins_n = static_cast<int>(record_ns / bucket_ns);
     std::vector<int> bins(static_cast<size_t>(bins_n), 0);
     auto mark = [&](uint64_t t0, uint64_t t) {
         if (t < t0 || t - t0 >= record_ns) {
@@ -1021,32 +1074,35 @@ void run_timeline(const char *ip, int port, const char *primary_dev, const char 
         }
         HerdRequest put = make_put(token);
         if (!failed && now_ns() - t0 >= fail_ns) {
-            post_request_at(cur, 0, put, stamp);
+            post_request_at(cur, 0, put, rc_rebuild ? 0u : stamp);
             uint64_t t_fail = now_ns();
             qp_to_err(&e.primary);
             drain_cq(&e.primary);
-            uint64_t remote_stamp = dc_read_log(&e, 0, stamp);
-            if (remote_stamp != stamp) {
-                dc_replay(&e, 0, put);
+            if (rc_rebuild) {
+                reconnect_primary(&e);
+                cur = &e.primary;
+            } else {
+                uint64_t remote_stamp = dc_read_log(&e, 0, stamp);
+                if (remote_stamp != stamp) {
+                    dc_replay(&e, 0, put);
+                }
+                cur = &e.backup;
             }
             uint64_t t_resolved = now_ns();
             recovery_ns = t_resolved - t_fail;
             mark(t0, t_resolved);
-            cur = &e.backup;
             failed = true;
             continue;
         }
-        uint64_t t_done_before = now_ns();
-        post_request_at(cur, 0, put, stamp);
+        post_request_at(cur, 0, put, rc_rebuild ? 0u : stamp);
         wait_cqes(cur, 1);
         mark(t0, now_ns());
-        (void)t_done_before;
     }
-    std::printf("TIMELINE_META bucket_us=100 fail_us=%d recovery_us=%.3f record_us=%d\n", fail_ms * 1000,
+    std::printf("TIMELINE_META mode=%s bucket_us=100 fail_us=%d recovery_us=%.3f record_us=%d\n", mode, fail_ms * 1000,
                 recovery_ns / 1000.0, record_ms * 1000);
     for (int i = 0; i < bins_n; i++) {
         double kops = bins[static_cast<size_t>(i)] / (bucket_ns / 1e9) / 1000.0;
-        std::printf("TIMELINE_ROW t_us=%d kops=%.3f\n", i * 100, kops);
+        std::printf("TIMELINE_ROW mode=%s t_us=%d kops=%.3f\n", mode, i * 100, kops);
     }
     std::fflush(stdout);
     send_line(e.fd, "QUIT\n");
@@ -1070,10 +1126,11 @@ int main(int argc, char **argv) {
     }
     if (std::strcmp(argv[1], "perf") == 0) {
         double seconds = argc >= 6 ? std::atof(argv[5]) : 1.0;
+        int depth = argc >= 7 ? std::atoi(argv[6]) : 1;
         if (seconds < 0.05) {
             seconds = 0.05;
         }
-        run_perf(argv[2], port, argv[4], seconds);
+        run_perf(argv[2], port, argv[4], seconds, depth);
         return 0;
     }
     if (std::strcmp(argv[1], "correct") == 0) {
@@ -1088,10 +1145,11 @@ int main(int argc, char **argv) {
         int record_ms = argc >= 6 ? std::atoi(argv[5]) : 30;
         int fail_ms = argc >= 7 ? std::atoi(argv[6]) : 10;
         const char *backup = argc >= 8 ? argv[7] : "mlx5_3";
+        const char *mode = argc >= 9 ? argv[8] : "varuna";
         if (record_ms < fail_ms + 5) {
             record_ms = fail_ms + 5;
         }
-        run_timeline(argv[2], port, argv[4], backup, record_ms, fail_ms);
+        run_timeline(argv[2], port, argv[4], backup, record_ms, fail_ms, mode);
         return 0;
     }
     std::fprintf(stderr, "unknown mode %s\n", argv[1]);

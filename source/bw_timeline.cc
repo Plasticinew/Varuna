@@ -54,25 +54,25 @@ int main(int argc, char **argv)
     if (argc < 3)
     {
         printf("Usage: %s <local_config> <target_config> [out_csv]\n", argv[0]);
-        printf("Env: VARUNA_DCQP=0|1 VARUNA_IO_SIZE VARUNA_DEPTH VARUNA_SAMPLE_US\n");
-        printf("     VARUNA_WARMUP_MS VARUNA_POST_MS VARUNA_TIMEOUT_MS\n");
+        printf("Env: RAID_DCQP=0|1 RAID_IO_SIZE RAID_DEPTH RAID_SAMPLE_US\n");
+        printf("     RAID_WARMUP_MS RAID_POST_MS RAID_TIMEOUT_MS\n");
         return -1;
     }
 
     string local_cfg_path = argv[1];
     string target_cfg_path = argv[2];
     bool dcqp_mode = true;
-    if (const char *v = getenv("VARUNA_DCQP"))
+    if (const char *v = getenv("RAID_DCQP"))
     {
         dcqp_mode = v[0] != '0';
     }
 
-    uint64_t io_size = (uint64_t)env_int("VARUNA_IO_SIZE", 65536);
-    int depth = env_int("VARUNA_DEPTH", 16);
-    int sample_us = env_int("VARUNA_SAMPLE_US", 1000);
-    int warmup_ms = env_int("VARUNA_WARMUP_MS", 400);
-    int post_ms = env_int("VARUNA_POST_MS", 1500);
-    int timeout_ms = env_int("VARUNA_TIMEOUT_MS", 8000);
+    uint64_t io_size = (uint64_t)env_int("RAID_IO_SIZE", 65536);
+    int depth = env_int("RAID_DEPTH", 16);
+    int sample_us = env_int("RAID_SAMPLE_US", 1000);
+    int warmup_ms = env_int("RAID_WARMUP_MS", 400);
+    int post_ms = env_int("RAID_POST_MS", 1500);
+    int timeout_ms = env_int("RAID_TIMEOUT_MS", 8000);
     if (depth < 1)
     {
         depth = 1;

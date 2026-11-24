@@ -8,7 +8,7 @@ string g_backup_ifname;
 
 static bool inject_fault_enabled()
 {
-    const char *v = getenv("VARUNA_INJECT_FAULT");
+    const char *v = getenv("RAID_INJECT_FAULT");
     if (v == NULL)
     {
         return true;
@@ -68,7 +68,7 @@ void test_zQP_shared(string config_file, string remote_config_file, zEndpoint* e
         std::thread* t = nullptr;
         std::vector<uint64_t> wr_ids;
         int niter = 1000;
-        if (const char *iters_env = getenv("VARUNA_ITERS"))
+        if (const char *iters_env = getenv("RAID_ITERS"))
         {
             niter = atoi(iters_env);
             if (niter < 1)

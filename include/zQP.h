@@ -547,6 +547,7 @@ const uint64_t magic_number = 0xdeadbeefcafebabe;
         std::atomic<int> entry_end_{0};
         std::atomic<bool> in_recovery{false};
         std::mutex recovery_mutex;
+        std::mutex connect_mutex;
         std::mutex recovered_mu_;
         std::vector<uint64_t> recovered_wr_ids_;
         // Signaled wr_id of the DCQP doorbell a synchronous poll should consume.

@@ -18,6 +18,9 @@ DEV=mlx5_2
 BACKUP=mlx5_3
 
 mkdir -p "${LOG}"
+if [[ ! -f "${ROOT}/tests/herd_rpc/build/CMakeCache.txt" ]]; then
+  cmake -S "${ROOT}/tests/herd_rpc" -B "${ROOT}/tests/herd_rpc/build" -DCMAKE_BUILD_TYPE=Release
+fi
 cmake --build "${ROOT}/tests/herd_rpc/build" -j"$(nproc)" --target herd_rpc_bench
 
 start_server() {
@@ -43,14 +46,18 @@ trap stop_server EXIT
 
 ulimit -l unlimited
 : > "${LOG}/perf.log"
-TRIALS=${TRIALS:-10}
+TRIALS=${TRIALS:-5}
+PERF_SEC=${PERF_SEC:-1.0}
+DEPTHS=${DEPTHS:-"1 2 4 8 16"}
 CORRECT_RUNS=${CORRECT_RUNS:-5}
 TIMELINE_RUNS=${TIMELINE_RUNS:-5}
 for trial in $(seq 1 "${TRIALS}"); do
-  start_server "${DEV}"
-  echo "PERF_TRIAL ${trial}" | tee -a "${LOG}/perf.log"
-  "${BIN}" perf "${IP}" "${PORT}" "${DEV}" 1.0 | tee -a "${LOG}/perf.log"
-  stop_server
+  for depth in ${DEPTHS}; do
+    start_server "${DEV}"
+    echo "PERF_TRIAL ${trial} DEPTH ${depth}" | tee -a "${LOG}/perf.log"
+    "${BIN}" perf "${IP}" "${PORT}" "${DEV}" "${PERF_SEC}" "${depth}" | tee -a "${LOG}/perf.log"
+    stop_server
+  done
 done
 : > "${LOG}/correct.log"
 for run in $(seq 1 "${CORRECT_RUNS}"); do
@@ -60,11 +67,13 @@ for run in $(seq 1 "${CORRECT_RUNS}"); do
   stop_server
 done
 : > "${LOG}/timeline.log"
-for run in $(seq 1 "${TIMELINE_RUNS}"); do
-  start_server "${BACKUP}"
-  echo "TIMELINE_RUN ${run}" | tee -a "${LOG}/timeline.log"
-  "${BIN}" timeline "${IP}" "${PORT}" "${DEV}" 20 8 "${BACKUP}" | tee -a "${LOG}/timeline.log"
-  stop_server
+for mode in varuna rc_rebuild; do
+  for run in $(seq 1 "${TIMELINE_RUNS}"); do
+    start_server "${BACKUP}"
+    echo "TIMELINE_RUN ${run} MODE ${mode}" | tee -a "${LOG}/timeline.log"
+    "${BIN}" timeline "${IP}" "${PORT}" "${DEV}" 20 8 "${BACKUP}" "${mode}" | tee -a "${LOG}/timeline.log"
+    stop_server
+  done
 done
 
 python3 - "${OUT}" <<'PY'
@@ -72,7 +81,7 @@ import pathlib, re, sys
 out = pathlib.Path(sys.argv[1])
 logs = out / "logs"
 
-trials = ["system,trial,kops,p25_us,p50_us,p75_us,p99_us"]
+trials = ["system,depth,trial,kops,p25_us,p50_us,p75_us,p99_us"]
 groups = {}
 trial = 0
 for line in (logs / "perf.log").read_text().splitlines():
@@ -80,22 +89,23 @@ for line in (logs / "perf.log").read_text().splitlines():
     if mark:
         trial = int(mark.group(1))
     m = re.search(
-        r"PERF system=(\S+) .* kops=([0-9.]+) p25_ns=(\d+) p50_ns=(\d+) p75_ns=(\d+) p99_ns=(\d+)",
+        r"PERF system=(\S+) depth=(\d+) .* kops=([0-9.]+) p25_ns=(\d+) p50_ns=(\d+) p75_ns=(\d+) p99_ns=(\d+)",
         line,
     )
     if m:
         row = (
             m.group(1),
+            int(m.group(2)),
             trial,
-            float(m.group(2)),
-            int(m.group(3)) / 1000.0,
+            float(m.group(3)),
             int(m.group(4)) / 1000.0,
             int(m.group(5)) / 1000.0,
             int(m.group(6)) / 1000.0,
+            int(m.group(7)) / 1000.0,
         )
-        groups.setdefault(row[0], []).append(row)
+        groups.setdefault((row[0], row[1]), []).append(row)
         trials.append(
-            f"{row[0]},{row[1]},{row[2]:.3f},{row[3]:.3f},{row[4]:.3f},{row[5]:.3f},{row[6]:.3f}"
+            f"{row[0]},{row[1]},{row[2]},{row[3]:.3f},{row[4]:.3f},{row[5]:.3f},{row[6]:.3f},{row[7]:.3f}"
         )
 (out / "herd_perf_trials.csv").write_text("\n".join(trials) + "\n")
 
@@ -107,12 +117,14 @@ def median(values):
     return (ordered[mid - 1] + ordered[mid]) / 2.0
 
 perf = ["system,kops,p25_us,p50_us,p75_us,p99_us"]
-for system, rows in groups.items():
-    perf.append(
-        f"{system},{median([row[2] for row in rows]):.3f},"
-        f"{median([row[3] for row in rows]):.3f},{median([row[4] for row in rows]):.3f},"
-        f"{median([row[5] for row in rows]):.3f},{median([row[6] for row in rows]):.3f}"
-    )
+for system in ("herd_native", "herd_varuna"):
+    rows = groups.get((system, 1), [])
+    if rows:
+        perf.append(
+            f"{system},{median([row[3] for row in rows]):.3f},"
+            f"{median([row[4] for row in rows]):.3f},{median([row[5] for row in rows]):.3f},"
+            f"{median([row[6] for row in rows]):.3f},{median([row[7] for row in rows]):.3f}"
+        )
 (out / "herd_perf.csv").write_text("\n".join(perf) + "\n")
 
 correct_rows = ["run,system,requests,correct,duplicate,lost,mismatch"]
@@ -141,34 +153,37 @@ for row in correct_rows[1:]:
     bucket[3] += int(duplicate)
     bucket[4] += int(lost)
     bucket[5] += int(mismatch)
-pooled_rows = ["system,runs,requests,correct,duplicate,lost,mismatch"]
+pooled_rows = ["system,runs,trials,correct,duplicate,lost,mismatch"]
 for system, bucket in pooled.items():
     pooled_rows.append(system + "," + ",".join(str(v) for v in bucket))
 (out / "herd_correct.csv").write_text("\n".join(pooled_rows) + "\n")
 
-timeline_rows = ["run,t_us,kops"]
-meta_rows = ["run,bucket_us,fail_us,recovery_us"]
+timeline_rows = ["mode,run,t_us,kops"]
+meta_rows = ["mode,run,bucket_us,fail_us,recovery_us"]
 run = 0
+cur_mode = "varuna"
 for line in (logs / "timeline.log").read_text().splitlines():
-    mark = re.search(r"TIMELINE_RUN (\d+)", line)
+    mark = re.search(r"TIMELINE_RUN (\d+) MODE (\S+)", line)
     if mark:
         run = int(mark.group(1))
-    m = re.search(r"TIMELINE_META bucket_us=(\d+) fail_us=(\d+) recovery_us=([0-9.]+)", line)
+        cur_mode = mark.group(2)
+    m = re.search(r"TIMELINE_META mode=(\S+) bucket_us=(\d+) fail_us=(\d+) recovery_us=([0-9.]+)", line)
     if m:
-        meta_rows.append(f"{run},{m.group(1)},{m.group(2)},{m.group(3)}")
-    m = re.search(r"TIMELINE_ROW t_us=(\d+) kops=([0-9.]+)", line)
+        meta_rows.append(f"{m.group(1)},{run},{m.group(2)},{m.group(3)},{m.group(4)}")
+    m = re.search(r"TIMELINE_ROW mode=(\S+) t_us=(\d+) kops=([0-9.]+)", line)
     if m:
-        timeline_rows.append(f"{run},{m.group(1)},{m.group(2)}")
+        timeline_rows.append(f"{m.group(1)},{run},{m.group(2)},{m.group(3)}")
 if len(meta_rows) == 1:
     raise SystemExit("timeline meta missing")
 (out / "herd_timeline_trials.csv").write_text("\n".join(timeline_rows) + "\n")
 (out / "herd_timeline_meta.csv").write_text("\n".join(meta_rows) + "\n")
-recoveries = [(float(row.split(",")[3]), int(row.split(",")[0])) for row in meta_rows[1:]]
+varuna_metas = [row.split(",") for row in meta_rows[1:] if row.startswith("varuna,")]
+recoveries = [(float(cols[4]), int(cols[1])) for cols in varuna_metas]
 median_run = sorted(recoveries)[len(recoveries) // 2][1]
 rep = ["t_us,kops"]
 for row in timeline_rows[1:]:
-    run_id, t_us, kops = row.split(",")
-    if int(run_id) == median_run:
+    mode, run_id, t_us, kops = row.split(",")
+    if mode == "varuna" and int(run_id) == median_run:
         rep.append(f"{t_us},{kops}")
 (out / "herd_timeline.csv").write_text("\n".join(rep) + "\n")
 print(

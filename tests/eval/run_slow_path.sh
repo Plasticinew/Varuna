@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compare Motor on the two-phase CAS path with the steady-state fast path.
-# VARUNA_SLOW_PATH=1 skips zQP_post_send_async_fast. Each trial runs every
+# RAID_SLOW_PATH=1 skips zQP_post_send_async_fast. Each trial runs every
 # thread count on the slow path, then the same points on the fast path.
 # Failover is five link cuts on the slow path only.
 #
@@ -50,7 +50,7 @@ import pathlib, re, sys
 trial, log_path, csv_path, run_dir = sys.argv[1:]
 text = pathlib.Path(log_path).read_text(errors="replace")
 plain = re.sub(r"\x1b\[[0-9;]*m", "", text)
-if "VARUNA_SLOW_PATH force two-phase CAS" not in plain and "force two-phase CAS" not in text:
+if "RAID_SLOW_PATH force two-phase CAS" not in plain and "force two-phase CAS" not in text:
     print("warning: slow-path banner missing from", log_path)
 correct = incorrect = 0
 walls, switches = [], []
@@ -97,7 +97,7 @@ phase perf
 rm -f "${SLOW_CSV}" "${FAST_CSV}"
 for trial in 1 2 3 4 5; do
   phase "perf_slow_${trial}"
-  VARUNA_SLOW_PATH=1 SKIP_BUILD=1 REPEATS=1 THREADS="2 4 8 16" \
+  RAID_SLOW_PATH=1 SKIP_BUILD=1 REPEATS=1 THREADS="2 4 8 16" \
     VARIANTS=varuna ATTEMPTED_NUM=10000 CSV="${SLOW_CSV}" \
     bash "${MOTOR}/perf/run_compare.sh"
   if ! grep -q "force two-phase CAS" "${MOTOR}/perf/logs/motor_varuna_t2_c2_r1.log"; then
@@ -105,7 +105,7 @@ for trial in 1 2 3 4 5; do
     exit 1
   fi
   phase "perf_fast_${trial}"
-  env -u VARUNA_SLOW_PATH SKIP_BUILD=1 REPEATS=1 THREADS="2 4 8 16" \
+  env -u RAID_SLOW_PATH SKIP_BUILD=1 REPEATS=1 THREADS="2 4 8 16" \
     VARIANTS=varuna ATTEMPTED_NUM=10000 CSV="${FAST_CSV}" \
     bash "${MOTOR}/perf/run_compare.sh"
 done
@@ -119,7 +119,7 @@ while [[ ${t} -lt 5 ]]; do
   t=$((t + 1))
   phase "failover_slow_${t}"
   wait_link
-  VARUNA_SLOW_PATH=1 bash "${MOTOR}/perf/run_failover.sh" varuna
+  RAID_SLOW_PATH=1 bash "${MOTOR}/perf/run_failover.sh" varuna
   cp "${MOTOR}/perf/logs/failover_varuna.log" "${LOG}/slow_failover_t${t}.log"
   record_failover "${t}"
   wait_link

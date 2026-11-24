@@ -1,5 +1,5 @@
 #!/bin/bash
-# Five Motor link failures with VARUNA_SLOW_PATH=1. Does not touch the
+# Five Motor link failures with RAID_SLOW_PATH=1. Does not touch the
 # steady-state CSVs.
 
 set -euo pipefail
@@ -62,7 +62,7 @@ PY
 
 for t in 1 2 3 4 5; do
   echo "PHASE failover_slow_${t} $(date +%H:%M:%S)"
-  VARUNA_SLOW_PATH=1 bash "${MOTOR}/perf/run_failover.sh" varuna
+  RAID_SLOW_PATH=1 bash "${MOTOR}/perf/run_failover.sh" varuna
   cp "${MOTOR}/perf/logs/failover_varuna.log" "${LOG}/slow_failover_t${t}.log"
   record "${t}"
 done

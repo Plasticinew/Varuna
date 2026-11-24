@@ -1,0 +1,7 @@
+t_ms,kind,from,to,epoch,detail
+2019.03,fault_inject,ens1f0,DOWN,1,nic0_down_expect_dcqp
+4113.60,transport_switch,RDMA_RC,RDMA_DC,2,zqp_l1_dcqp_failover
+8544.98,fault_inject,ens1f1_roce,DOWN,2,nic1_roce_gid_removed_expect_tcp
+12684.25,transport_switch,RDMA_DC,TCP,3,rdma_error:TransportError: R-AID z_write failed
+16551.64,link_restore,ens1f0+ens1f1,UP,3,rdma_restored_expect_upgrade
+20080.90,transport_switch,TCP,RDMA_RC,4,rdma_probe_recovered

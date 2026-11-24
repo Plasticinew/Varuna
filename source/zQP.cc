@@ -1,4 +1,5 @@
 #include <arpa/inet.h>
+#include <poll.h>
 #include "zQP.h"
 #include <gperftools/profiler.h>
 #include <set>
@@ -53,22 +54,22 @@ namespace zrdma
 
     static bool full_retransmit_enabled()
     {
-        const char *v = getenv("VARUNA_FULL_RETRANSMIT");
+        const char *v = getenv("RAID_FULL_RETRANSMIT");
         return v != NULL && v[0] == '1';
     }
 
     // Steady-state Motor posts through zQP_post_send_async_fast, which sends a
-    // raw CAS. VARUNA_SLOW_PATH=1 keeps the two-phase claim-then-flush path.
+    // raw CAS. RAID_SLOW_PATH=1 keeps the two-phase claim-then-flush path.
     static bool slow_path_forced()
     {
         static int cached = -1;
         if (cached < 0)
         {
-            const char *v = getenv("VARUNA_SLOW_PATH");
+            const char *v = getenv("RAID_SLOW_PATH");
             cached = (v != NULL && v[0] == '1') ? 1 : 0;
             if (cached)
             {
-                fprintf(stderr, "VARUNA_SLOW_PATH force two-phase CAS\n");
+                fprintf(stderr, "RAID_SLOW_PATH force two-phase CAS\n");
                 fflush(stderr);
             }
         }
@@ -81,7 +82,7 @@ namespace zrdma
         static int cached = -1;
         if (cached < 0)
         {
-            const char *v = getenv("VARUNA_DCQP");
+            const char *v = getenv("RAID_DCQP");
             cached = (v != NULL && v[0] == '0') ? 0 : 1;
         }
         return cached != 0;
@@ -2496,6 +2497,23 @@ namespace zrdma
         zQP_destroy_unconnected(inst);
     }
 
+    static int wait_cm_event_timeout(rdma_event_channel *channel, rdma_cm_event **event, int timeout_ms)
+    {
+        if (channel == NULL || event == NULL)
+        {
+            return -1;
+        }
+        struct pollfd pfd{};
+        pfd.fd = channel->fd;
+        pfd.events = POLLIN;
+        int prc = poll(&pfd, 1, timeout_ms);
+        if (prc <= 0)
+        {
+            return -1;
+        }
+        return rdma_get_cm_event(channel, event);
+    }
+
     // Address and route resolution for a connect that is happening now. The QP
     // is created and rdma_connect runs after this returns.
     static zQP_requestor *zQP_prepare_route(zQP *qp, int nic_index, const string &ip, const string &port)
@@ -2552,7 +2570,7 @@ namespace zrdma
         }
 
         rdma_cm_event *event = NULL;
-        result = rdma_get_cm_event(qp_instance->channel_, &event);
+        result = wait_cm_event_timeout(qp_instance->channel_, &event, 2000);
         if (result != 0 || event->event != RDMA_CM_EVENT_ADDR_RESOLVED)
         {
             printf("rdma_get_cm_event addr resolve failed: %d\n", event ? event->event : -1);
@@ -2596,7 +2614,7 @@ namespace zrdma
             zQP_destroy_unconnected(qp_instance);
             return NULL;
         }
-        result = rdma_get_cm_event(qp_instance->channel_, &event);
+        result = wait_cm_event_timeout(qp_instance->channel_, &event, 2000);
         if (result != 0 || event->event != RDMA_CM_EVENT_ROUTE_RESOLVED)
         {
             printf("rdma_resolve_route event failed: %d\n", event ? event->event : -1);
@@ -2625,9 +2643,31 @@ namespace zrdma
         return qp_instance;
     }
 
+    static bool any_rdma_port_active(zEndpoint *ep)
+    {
+        if (ep == NULL)
+        {
+            return false;
+        }
+        for (size_t i = 0; i < ep->m_devices.size(); i++)
+        {
+            zDevice *dev = ep->m_devices[i];
+            if (dev == NULL || dev->context == NULL)
+            {
+                continue;
+            }
+            struct ibv_port_attr attr{};
+            if (ibv_query_port(dev->context, 1, &attr) == 0 && attr.state == IBV_PORT_ACTIVE)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     int zQP_connect(zQP *qp, int nic_index, string ip, string port)
     {
-        std::lock_guard<std::mutex> lock(zQP_connect_mutex);
+        std::lock_guard<std::mutex> lock(qp->connect_mutex);
         zQP_requestor *qp_instance = NULL;
         int reused_route = 0;
         if (nic_index < (int)qp->m_requestors.size() && qp->m_requestors[nic_index] != NULL)
@@ -2703,7 +2743,7 @@ namespace zrdma
             zQP_drop_requestor(qp, nic_index, qp_instance);
             return -1;
         }
-        result = rdma_get_cm_event(qp_instance->channel_, &event);
+        result = wait_cm_event_timeout(qp_instance->channel_, &event, 2000);
         if (result != 0 || event->event != RDMA_CM_EVENT_ESTABLISHED)
         {
             printf("rdma_connect event failed: %d\n", event ? event->event : -1);
@@ -3652,8 +3692,11 @@ namespace zrdma
             }
             if (result >= 0 && expected == *(uint64_t *)local_addr)
             {
-                complete_cas_step2(zqp, uid, new_val, remote_addr, rkey, lkey, local_addr,
-                                   time_stamp, offset);
+                if (complete_cas_step2(zqp, uid, new_val, remote_addr, rkey, lkey, local_addr,
+                                       time_stamp, offset) != 0)
+                {
+                    return -1;
+                }
             }
             else if (result < 0)
             {
@@ -3665,8 +3708,11 @@ namespace zrdma
             result = z_poll_completion(zqp, wr_id);
             if (result >= 0 && expected == *(uint64_t *)local_addr)
             {
-                complete_cas_step2(zqp, uid, new_val, remote_addr, rkey, lkey, local_addr,
-                                   time_stamp, offset);
+                if (complete_cas_step2(zqp, uid, new_val, remote_addr, rkey, lkey, local_addr,
+                                       time_stamp, offset) != 0)
+                {
+                    return -1;
+                }
             }
             else
             {
@@ -4945,7 +4991,7 @@ namespace zrdma
         auto start = TIME_NOW;
         while (requestor->cmd_resp_->notify == NOTIFY_IDLE)
         {
-            if (TIME_DURATION_US(start, TIME_NOW) > RDMA_TIMEOUT_US * 1000)
+            if (TIME_DURATION_US(start, TIME_NOW) > RDMA_TIMEOUT_US)
             {
                 printf("wait for request completion timeout\n");
                 return;
@@ -5000,7 +5046,7 @@ namespace zrdma
         auto start = TIME_NOW;
         while (requestor->cmd_resp_->notify == NOTIFY_IDLE)
         {
-            if (TIME_DURATION_US(start, TIME_NOW) > RDMA_TIMEOUT_US * 1000)
+            if (TIME_DURATION_US(start, TIME_NOW) > RDMA_TIMEOUT_US)
             {
                 printf("wait for request completion timeout\n");
                 return;
@@ -5251,6 +5297,10 @@ namespace zrdma
             {
                 return 0;
             }
+            if (!any_rdma_port_active(qp->m_ep))
+            {
+                return -1;
+            }
         }
         return -1;
     }
@@ -5296,6 +5346,10 @@ namespace zrdma
             {
                 return 0;
             }
+            if (!any_rdma_port_active(qp->m_ep))
+            {
+                return -1;
+            }
         }
         return -1;
     }
@@ -5313,6 +5367,10 @@ namespace zrdma
             if (result == 0)
             {
                 return 0;
+            }
+            if (!any_rdma_port_active(qp->m_ep))
+            {
+                return -1;
             }
         }
         return -1;
@@ -5505,6 +5563,13 @@ namespace zrdma
             int cand = (old + i) % n;
             if (qp->m_ep->m_devices[cand]->status.load() != ZSTATUS_ERROR)
             {
+                struct ibv_port_attr pattr{};
+                if (qp->m_ep->m_devices[cand]->context != NULL &&
+                    ibv_query_port(qp->m_ep->m_devices[cand]->context, 1, &pattr) == 0 &&
+                    pattr.state != IBV_PORT_ACTIVE)
+                {
+                    continue;
+                }
                 next = cand;
                 break;
             }
@@ -5527,9 +5592,12 @@ namespace zrdma
         log_path_event("switch_start", old);
         if (dcqp_failover_enabled())
         {
-            printf("Failover using DCQP on nic=%d (RC rebuild in background)\n", next);
+            const char *no_backup_rc = getenv("RAID_NO_BACKUP_RC");
+            bool skip_rc_rebuild = (no_backup_rc != NULL && no_backup_rc[0] == '1');
+            printf("Failover using DCQP on nic=%d (%s)\n", next,
+                   skip_rc_rebuild ? "stay on DCQP" : "RC rebuild in background");
             log_path_event("dcqp_active", next);
-            if (!requestor_ready(qp, next) && qp->m_targets.find(next) != qp->m_targets.end())
+            if (!skip_rc_rebuild && !requestor_ready(qp, next) && qp->m_targets.find(next) != qp->m_targets.end())
             {
                 if (qp->backup_connect_started_.exchange(1) == 0)
                 {

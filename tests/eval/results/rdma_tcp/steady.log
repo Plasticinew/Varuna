@@ -1,0 +1,40 @@
+DCT mlx5_2 gid_index=3 gid=0000000000000000:01010a0affff0000 dct_num=12005
+DCT mlx5_3 gid_index=3 gid=0000000000000000:02010a0affff0000 dct_num=8135
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=10283
+  target[0] ip=10.10.1.3 port=1145 dct=5797 lid=0 ah=0x563bba8d6c90
+  target[1] ip=10.10.1.4 port=1146 dct=6896 lid=0 ah=0x563bba8d6da0
+DCQP bind dci=0
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=5936
+  target[0] ip=10.10.1.3 port=1145 dct=5797 lid=0 ah=0x563bba8b6070
+  target[1] ip=10.10.1.4 port=1146 dct=6896 lid=0 ah=0x563bba8f7ec0
+[Steady]    rdma_rc  read      8B  p50=4.20us  p99=4.54us  kops=235.44  MB/s=1.88
+[Steady]    rdma_rc  read     64B  p50=4.24us  p99=4.55us  kops=233.47  MB/s=14.94
+[Steady]    rdma_rc  read    256B  p50=4.39us  p99=4.77us  kops=224.77  MB/s=57.54
+[Steady]    rdma_rc  read   1024B  p50=4.78us  p99=5.14us  kops=207.16  MB/s=212.14
+[Steady]    rdma_rc  read   4096B  p50=5.94us  p99=6.33us  kops=166.91  MB/s=683.68
+[Steady]    rdma_rc  read  16384B  p50=10.18us  p99=10.55us  kops=98.21  MB/s=1609.04
+[Steady]    rdma_rc  read  65536B  p50=27.00us  p99=27.42us  kops=36.94  MB/s=2420.86
+[Steady]    rdma_rc write      8B  p50=4.20us  p99=4.38us  kops=238.74  MB/s=1.91
+[Steady]    rdma_rc write     64B  p50=4.26us  p99=4.45us  kops=232.26  MB/s=14.86
+[Steady]    rdma_rc write    256B  p50=4.38us  p99=5.26us  kops=225.09  MB/s=57.62
+[Steady]    rdma_rc write   1024B  p50=4.78us  p99=6.05us  kops=203.96  MB/s=208.85
+[Steady]    rdma_rc write   4096B  p50=6.10us  p99=7.82us  kops=154.72  MB/s=633.74
+[Steady]    rdma_rc write  16384B  p50=14.18us  p99=17.61us  kops=72.78  MB/s=1192.47
+[Steady]    rdma_rc write  65536B  p50=45.01us  p99=49.85us  kops=22.46  MB/s=1471.70
+[Steady]    rdma_rc   cas      8B  p50=9.47us  p99=10.25us  kops=104.84
+[Steady]   tcp_100g  read      8B  p50=48.53us  p99=85.58us  kops=19.85  MB/s=0.16
+[Steady]   tcp_100g  read     64B  p50=42.05us  p99=55.41us  kops=24.13  MB/s=1.54
+[Steady]   tcp_100g  read    256B  p50=44.69us  p99=63.40us  kops=22.20  MB/s=5.68
+[Steady]   tcp_100g  read   1024B  p50=44.72us  p99=75.58us  kops=21.33  MB/s=21.84
+[Steady]   tcp_100g  read   4096B  p50=44.81us  p99=57.41us  kops=22.11  MB/s=90.57
+[Steady]   tcp_100g  read  16384B  p50=60.35us  p99=82.17us  kops=16.31  MB/s=267.28
+[Steady]   tcp_100g  read  65536B  p50=104.67us  p99=119.28us  kops=9.61  MB/s=630.09
+[Steady]   tcp_100g write      8B  p50=69.79us  p99=98.52us  kops=14.26  MB/s=0.11
+[Steady]   tcp_100g write     64B  p50=49.71us  p99=103.59us  kops=16.46  MB/s=1.05
+[Steady]   tcp_100g write    256B  p50=64.50us  p99=70.29us  kops=15.57  MB/s=3.99
+[Steady]   tcp_100g write   1024B  p50=31.38us  p99=63.90us  kops=26.81  MB/s=27.46
+[Steady]   tcp_100g write   4096B  p50=44.30us  p99=59.22us  kops=22.91  MB/s=93.84
+[Steady]   tcp_100g write  16384B  p50=69.25us  p99=80.65us  kops=14.53  MB/s=238.12
+[Steady]   tcp_100g write  65536B  p50=106.60us  p99=187.47us  kops=8.94  MB/s=585.67
+[Steady]   tcp_100g   cas      8B  p50=22.89us  p99=26.34us  kops=42.84
+[Steady] wrote /users/X1aoyang/Varuna/tests/eval/results/rdma_tcp/steady.csv

@@ -1,0 +1,7 @@
+{
+    "node_id": 1,
+    "mlx_names": ["mlx5_2"],
+    "eth_names": ["ens1f0"],
+    "ips": ["10.10.1.3"],
+    "ports": ["1145"]
+}

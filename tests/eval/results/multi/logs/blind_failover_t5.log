@@ -1,0 +1,218 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0mDCT mlx5_2 gid_index=3 gid=0000000000000000:01010a0affff0000 dct_num=8893
+DCT mlx5_3 gid_index=3 gid=0000000000000000:02010a0affff0000 dct_num=6760
+[33m[meta_manager.cc:106] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=14910
+  target[0] ip=10.10.1.3 port=1145 dct=4869 lid=0 ah=0x7ff7a8157440
+  target[1] ip=10.10.1.4 port=1146 dct=6749 lid=0 ah=0x7ff7a8157550
+DCQP bind dci=0
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=6251
+  target[0] ip=10.10.1.3 port=1145 dct=4869 lid=0 ah=0x7ff7a0157200
+  target[1] ip=10.10.1.4 port=1146 dct=6749 lid=0 ah=0x7ff7a0157310
+DCQP bind dci=1
+QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=4851
+  target[0] ip=10.10.1.3 port=1145 dct=4869 lid=0 ah=0x7ff7a8157f20
+  target[1] ip=10.10.1.4 port=1146 dct=6749 lid=0 ah=0x7ff7a82acca0
+[33m[QP.hpp:42] RCQP created! local_addr: 140701784739856, remote_addr: 139617226891280, remote_rkey: 47616
+[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=4550
+  target[0] ip=10.10.1.3 port=1145 dct=4869 lid=0 ah=0x7ff7a046fdf0
+  target[1] ip=10.10.1.4 port=1146 dct=6749 lid=0 ah=0x7ff7a046ff00
+[33m[QP.hpp:42] RCQP created! local_addr: 140701784739856, remote_addr: 139617226891280, remote_rkey: 47616
+[0mStart switch on device 0 at time 1795509469445211804
+EVENT t_ns=1795509469445262650 wall_ns=1795509469445262599 name=switch_start device=0
+Failover using DCQP on nic=1 (RC rebuild in background)
+Start switch on device 0 at time 1795509469445279672
+EVENT t_ns=1795509469445291364 wall_ns=1795509469445291333 name=switch_start device=0
+Failover using DCQP on nic=1 (RC rebuild in background)
+EVENT t_ns=1795509469445298206 wall_ns=1795509469445298176 name=dcqp_active device=1
+EVENT t_ns=1795509469445301432 wall_ns=1795509469445301402 name=rc_connect_begin device=1
+EVENT t_ns=1795509469445280453 wall_ns=1795509469445280413 name=dcqp_active device=1
+EVENT t_ns=1795509469445308676 wall_ns=1795509469445308656 name=rc_connect_begin device=1
+Switched to device 1 requestor_ready=0 dcqp=1
+Switched to device 1 requestor_ready=0 dcqp=1
+recovery_transport=DCQP device=1 rc_ready=0
+recovery_transport=DCQP device=1 rc_ready=0
+DCQP read ok device=1 at 1795509469445575407 lkey=1209716 rkey=1068626 len=16384
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7007 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7007 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7007 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7007 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7009 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7009 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7009 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7009 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7005 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7011 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7013 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7013 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7013 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7013 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7013 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7013 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7013 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7014 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7014 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7014 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7014 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7016 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7016 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7016 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7016 result=0 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+RECOVERY_STAT mode=FULL correct=47 incorrect=253 reads=453 drained=0 wall_ns=1795509469453224115 fail=0
+Finish recovery device=1 mode=FULL inflight=753 rexmit=753 skip=0 cas=47 wake=512 rc=0 drained=0 logged=253 at 1795509469453228823
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+DCQP write path=pipeline device=1 dci=1
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7020 result=7020 rc=0
+FULL retransmit CAS cmp=0 swap=7022 result=0 rc=0
+RECOVERY_STAT mode=FULL correct=349 incorrect=296 reads=379 drained=0 wall_ns=1795509469457441266 fail=0
+Finish recovery device=1 mode=FULL inflight=1024 rexmit=1024 skip=0 cas=102 wake=499 rc=0 drained=0 logged=231 at 1795509469457445755
+DCQP write path=pipeline device=1 dci=0
+QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=15038
+  target[0] ip=10.10.1.3 port=1145 dct=4869 lid=0 ah=0x7ff7a046fdf0
+  target[1] ip=10.10.1.4 port=1146 dct=6749 lid=0 ah=0x7ff7a046ff00
+EVENT t_ns=1795509472557550069 wall_ns=1795509472557550039 name=rc_ready device=1
+Switched back to RCQP on nic=1 at time 1795509472557552594
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+zQP_post_send_async slow path device=1 unique_cas=0 opcode=4
+QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=6480
+  target[0] ip=10.10.1.3 port=1145 dct=4869 lid=0 ah=0x7ff7a8157f20
+  target[1] ip=10.10.1.4 port=1146 dct=6749 lid=0 ah=0x7ff7a82acca0
+EVENT t_ns=1795509472565359288 wall_ns=1795509472565359258 name=rc_ready device=1
+Switched back to RCQP on nic=1 at time 1795509472565361452
+TPCC_CHECK begin snap=29382
+TPCC_CHECK_YTD w=1 w_ytd=45928696.00 sum_d_ytd=45910375.00 delta=18321.00 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=20 orders=12670 order_missing=0 order_ahead=0 order_bad=0 ol_bad=0 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=18321.00
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 2.47691 2.32087 213.316 8828.4 60.724 699.804
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-24@1:37:55.txt

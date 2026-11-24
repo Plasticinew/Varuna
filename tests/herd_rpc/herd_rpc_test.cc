@@ -1,4 +1,4 @@
-// HERD RPC request path, adapted to Varuna's logged WRITE.
+// HERD RPC request path, adapted to R-AID's logged WRITE.
 //
 // Wire layout and poll rule are the ones in efficient/rdma_bench:
 //   mica/mica.h      mica_op is a 64-byte slot: 16-byte key, opcode, len, value
@@ -92,13 +92,13 @@ bool herd_poll(HerdRequest *slot, Store *store) {
 // source/zQP.cc z_recovery(): WRITE is rewritten iff the timestamps differ,
 // unless full retransmission is on. READ is always redone; HERD's request
 // is a WRITE, so that branch does not apply.
-bool varuna_rewrites_write(uint16_t local_time, uint16_t remote_time, bool full) {
+bool raid_rewrites_write(uint16_t local_time, uint16_t remote_time, bool full) {
     return full || local_time != remote_time;
 }
 
 void failover_write(HerdRequest *slot, const HerdRequest &posted,
                     uint16_t local_time, uint16_t remote_time, bool full) {
-    if (varuna_rewrites_write(local_time, remote_time, full)) {
+    if (raid_rewrites_write(local_time, remote_time, full)) {
         *slot = posted;
     }
 }
@@ -155,7 +155,7 @@ void test_replay_after_reuse_rolls_the_value_back() {
     expect(store.puts == 3 && stored(store, 7) == "v1", "old WRITE rolls the key back");
 }
 
-void test_varuna_skips_a_landed_write() {
+void test_raid_skips_a_landed_write() {
     Store store;
     HerdRequest first = make_put(7, "v1");
     HerdRequest slot = first;
@@ -171,7 +171,7 @@ void test_varuna_skips_a_landed_write() {
     expect(store.puts == 2 && stored(store, 7) == "v2", "newer value stays");
 }
 
-void test_varuna_replays_a_lost_write() {
+void test_raid_replays_a_lost_write() {
     Store store;
     HerdRequest posted = make_put(7, "v1");
     HerdRequest slot{};
@@ -212,8 +212,8 @@ int main() {
     test_one_put_disarms_the_slot();
     test_blind_replay_runs_the_put_again();
     test_replay_after_reuse_rolls_the_value_back();
-    test_varuna_skips_a_landed_write();
-    test_varuna_replays_a_lost_write();
+    test_raid_skips_a_landed_write();
+    test_raid_replays_a_lost_write();
     test_full_retransmit_rewrites_even_when_the_log_matches();
     test_get_replay_counts_a_second_execution();
     if (g_failed != 0) {

@@ -32,6 +32,10 @@ NATIVE = "#0072B2"
 RAID = "#D55E00"
 BLIND = "#009E73"
 SLOW = "#56B4E9"
+RC_BLK = "#6C757D"
+OK_C = "#009E73"
+DUP_C = "#D55E00"
+LOST_C = "#999999"
 INK = "#222222"
 GRID = "#E5E5E5"
 
@@ -480,64 +484,174 @@ def fig_pattern(rows):
     finish(fig, "fig-pattern")
 
 
+def draw_stacked_bars(ax, labels, parts, dots=None, top_labels=None):
+    xs = np.arange(len(labels), dtype=float)
+    width = min(0.56, 2.1 / max(len(labels), 1))
+    bottoms = np.zeros(len(labels), dtype=float)
+    for item in parts:
+        vals = np.array(item["values"], dtype=float)
+        ax.bar(
+            xs,
+            vals,
+            bottom=bottoms,
+            width=width,
+            color=item["color"],
+            hatch=item.get("hatch", ""),
+            edgecolor=INK,
+            linewidth=0.45,
+            zorder=2,
+            label=item["label"],
+        )
+        bottoms += vals
+    if dots:
+        for x, trial_vals in zip(xs, dots):
+            if not trial_vals:
+                continue
+            n = len(trial_vals)
+            shift = (np.arange(n) - (n - 1) / 2.0) * (width * 0.09)
+            ax.scatter(x + shift, trial_vals, s=11, color=INK, alpha=0.8, zorder=4, linewidths=0)
+    if top_labels:
+        for x, text in zip(xs, top_labels):
+            ax.text(x, 102.5, text, ha="center", va="bottom", fontsize=7.2, color=INK, fontweight="bold")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(labels)
+    ax.set_xlim(-0.55, len(labels) - 0.45)
+    ax.set_ylim(0, 120)
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    style_ax(ax)
+
+
+def annotate_bars(ax, xs, samples, fmt="{:.1f}", pad_frac=0.03):
+    ymin, ymax = ax.get_ylim()
+    span = ymax - ymin
+    for x, s in zip(xs, samples):
+        top = max(s["q3"], max(s["trials"])) if s["trials"] else s["median"]
+        ax.text(
+            x,
+            top + span * pad_frac,
+            fmt.format(s["median"]),
+            ha="center",
+            va="bottom",
+            fontsize=7,
+            color=INK,
+        )
+
+
 def fig_herd_perf():
     path = HERD / "herd_perf_trials.csv"
     if not path.is_file():
         note("missing herd_perf_trials.csv")
         return
     rows = read_csv(path)
-    native = trials(rows, "kops", system="herd_native")
-    raid = trials(rows, "kops", system="herd_varuna")
-    native_lat = trials(rows, "p50_us", system="herd_native")
-    raid_lat = trials(rows, "p50_us", system="herd_varuna")
-    for system, data, lat in (
-        ("herd_native", native, native_lat),
-        ("herd_varuna", raid, raid_lat),
-    ):
-        record("herd_perf", "kops", system, dist(data))
-        sample = dist(lat)
-        extra = {
-            "p25": dist(trials(rows, "p25_us", system=system))["median"],
-            "p75": dist(trials(rows, "p75_us", system=system))["median"],
-            "p99": dist(trials(rows, "p99_us", system=system))["median"],
-        }
-        record("herd_perf", "p50_us", system, sample, extra)
-    _, _, pct_k, _ = paired(rows, "kops", "herd_native", "herd_varuna")
-    _, _, pct_l, delta_l = paired(rows, "p50_us", "herd_native", "herd_varuna")
-    record("herd_paired", "kops", "raid-native", pct_k)
-    record("herd_paired", "p50_us", "raid-native", pct_l, {"delta_us": delta_l["median"]})
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.4))
-    draw_bars(
-        axes[0],
-        ["HERD"],
-        [
-            {"label": "Native RC", "color": NATIVE, "data": [native]},
-            {"label": "R-AID", "color": RAID, "hatch": "///", "data": [raid]},
-        ],
+    has_depth = "depth" in rows[0] and len({int(r["depth"]) for r in rows}) > 1
+    if not has_depth:
+        native = trials(rows, "kops", system="herd_native")
+        raid = trials(rows, "kops", system="herd_varuna")
+        native_lat = trials(rows, "p50_us", system="herd_native")
+        raid_lat = trials(rows, "p50_us", system="herd_varuna")
+        for system, data, lat in (("herd_native", native, native_lat), ("herd_varuna", raid, raid_lat)):
+            record("herd_perf", "kops", system, dist(data))
+            record("herd_perf", "p50_us", system, dist(lat))
+        fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.4))
+        draw_bars(axes[0], ["HERD"], [{"label": "Native RC", "color": NATIVE, "data": [native]}, {"label": "R-AID", "color": RAID, "hatch": "///", "data": [raid]}])
+        draw_bars(axes[1], ["HERD"], [{"label": "Native RC", "color": NATIVE, "data": [native_lat]}, {"label": "R-AID", "color": RAID, "hatch": "///", "data": [raid_lat]}])
+        axes[0].set_ylabel("Throughput (K req/s)")
+        axes[1].set_ylabel("P50 latency (µs)")
+        y_from_zero(axes[0], [native, raid])
+        y_from_zero(axes[1], [native_lat, raid_lat])
+        legend(axes[0], "upper right", 2)
+        finish(fig, "fig-herd-perf")
+        return
+
+    depths = sorted({int(r["depth"]) for r in rows})
+    labels = [str(d) for d in depths]
+    nat_tp, raid_tp = [], []
+    nat_p50, raid_p50 = [], []
+    nat_p99, raid_p99 = [], []
+    for d in depths:
+        nt = trials(rows, "kops", system="herd_native", depth=d)
+        rt = trials(rows, "kops", system="herd_varuna", depth=d)
+        nl = trials(rows, "p50_us", system="herd_native", depth=d)
+        rl = trials(rows, "p50_us", system="herd_varuna", depth=d)
+        n9 = trials(rows, "p99_us", system="herd_native", depth=d)
+        r9 = trials(rows, "p99_us", system="herd_varuna", depth=d)
+        nat_tp.append([v / 1000.0 for v in nt])
+        raid_tp.append([v / 1000.0 for v in rt])
+        nat_p50.append(nl)
+        raid_p50.append(rl)
+        nat_p99.append(n9)
+        raid_p99.append(r9)
+        for system, tp_v, l_v, p9_v in (
+            ("herd_native", nt, nl, n9),
+            ("herd_varuna", rt, rl, r9),
+        ):
+            record("herd_perf", f"d{d}:kops", system, dist(tp_v))
+            extra = {
+                "p25": dist(trials(rows, "p25_us", system=system, depth=d))["median"],
+                "p75": dist(trials(rows, "p75_us", system=system, depth=d))["median"],
+                "p99": dist(p9_v)["median"],
+            }
+            record("herd_perf", f"d{d}:p50_us", system, dist(l_v), extra)
+        _, _, pct_k, _ = paired(rows, "kops", "herd_native", "herd_varuna", depth=d)
+        _, _, pct_l, delta_l = paired(rows, "p50_us", "herd_native", "herd_varuna", depth=d)
+        record("herd_paired", f"d{d}:kops", "raid-native", pct_k)
+        record("herd_paired", f"d{d}:p50_us", "raid-native", pct_l, {"delta_us": delta_l["median"]})
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.55))
+    draw_line(axes[0], depths, nat_tp, NATIVE, "o", "Native RC")
+    draw_line(axes[0], depths, raid_tp, RAID, "s", "R-AID")
+    log2_axis(axes[0], depths, labels)
+    axes[0].set_xlabel("In-flight RPCs per client")
+    axes[0].set_ylabel("Throughput (M req/s)")
+    axes[0].set_title("(a) Throughput", loc="left", pad=4)
+    y_from_zero(axes[0], nat_tp + raid_tp, pad=1.22)
+    legend(axes[0], "upper left")
+    # Annotate peak paired difference cleanly
+    _, _, peak_pct, _ = paired(rows, "kops", "herd_native", "herd_varuna", depth=depths[-1])
+    peak_y = max(dist(nat_tp[-1])["median"], dist(raid_tp[-1])["median"])
+    axes[0].annotate(
+        f"{peak_y:.2f} M req/s\n({peak_pct['median']:+.2f}%)",
+        xy=(depths[-1], peak_y),
+        xytext=(-48, -6),
+        textcoords="offset points",
+        fontsize=6.8,
+        color=INK,
+        ha="right",
+        va="center",
+        arrowprops={"arrowstyle": "-", "color": "#888888", "lw": 0.6},
     )
-    draw_bars(
-        axes[1],
-        ["HERD"],
-        [
-            {"label": "Native RC", "color": NATIVE, "data": [native_lat]},
-            {"label": "R-AID", "color": RAID, "hatch": "///", "data": [raid_lat]},
-        ],
+
+    draw_line(axes[1], depths, nat_p50, NATIVE, "o", "Native RC (P50)")
+    draw_line(axes[1], depths, raid_p50, RAID, "s", "R-AID (P50)")
+    # Overlay P99 as thinner dashed lines
+    nat_p99_med = [dist(v)["median"] for v in nat_p99]
+    raid_p99_med = [dist(v)["median"] for v in raid_p99]
+    axes[1].plot(depths, nat_p99_med, color=NATIVE, linestyle="--", marker="o", markersize=3.0, markerfacecolor="white", linewidth=0.85, alpha=0.8, label="Native RC (P99)")
+    axes[1].plot(depths, raid_p99_med, color=RAID, linestyle="--", marker="s", markersize=3.0, markerfacecolor="white", linewidth=0.85, alpha=0.8, label="R-AID (P99)")
+    log2_axis(axes[1], depths, labels)
+    axes[1].set_xlabel("In-flight RPCs per client")
+    axes[1].set_ylabel("Latency (µs)")
+    axes[1].set_title("(b) P50 & P99 latency", loc="left", pad=4)
+    y_from_zero(axes[1], nat_p99 + raid_p99, pad=1.30)
+    handles, leg_labels = axes[1].get_legend_handles_labels()
+    order_idx = [leg_labels.index(k) for k in ("Native RC (P50)", "R-AID (P50)", "Native RC (P99)", "R-AID (P99)")]
+    axes[1].legend(
+        [handles[i] for i in order_idx],
+        [leg_labels[i] for i in order_idx],
+        frameon=False,
+        loc="upper left",
+        ncol=2,
+        handlelength=1.4,
+        borderaxespad=0.2,
     )
-    axes[0].set_ylabel("Throughput (K req/s)")
-    axes[1].set_ylabel("P50 latency (µs)")
-    axes[0].set_title("(a) Throughput", loc="left", pad=2)
-    axes[1].set_title("(b) Latency", loc="left", pad=2)
-    y_from_zero(axes[0], [native, raid])
-    y_from_zero(axes[1], [native_lat, raid_lat])
-    legend(axes[0], "upper right", 2)
     finish(fig, "fig-herd-perf")
 
 
-def rates_from_counts(rows, system):
+def rates_from_counts(rows, system, field="correct"):
     found = []
     for row in rows_of(rows, system=system):
         total = float(row["requests"])
-        found.append(100.0 * float(row["correct"]) / total if total else 0.0)
+        found.append(100.0 * float(row[field]) / total if total else 0.0)
     return found
 
 
@@ -547,12 +661,19 @@ def fig_herd_correct():
         note("missing herd_correct_trials.csv")
         return
     rows = read_csv(path)
-    order = [("herd_native", "Native", NATIVE, ""), ("herd_blind", "Blind", BLIND, "xxx"), ("herd_varuna", "R-AID", RAID, "///")]
-    data = []
-    for system, label, color, hatch in order:
-        values = rates_from_counts(rows, system)
-        data.append({"label": label, "color": color, "hatch": hatch, "data": [values]})
-        record("herd_correct", "exact_pct", system, dist(values))
+    order = [("herd_native", "Native RC"), ("herd_blind", "Blind retransmit"), ("herd_varuna", "R-AID")]
+    exact_med, dup_med, lost_med, exact_dots, top_labels = [], [], [], [], []
+    for system, _ in order:
+        ex = rates_from_counts(rows, system, "correct")
+        du = rates_from_counts(rows, system, "duplicate")
+        lo = rates_from_counts(rows, system, "lost")
+        exact_dots.append(ex)
+        s_ex = dist(ex)
+        exact_med.append(s_ex["median"])
+        dup_med.append(dist(du)["median"])
+        lost_med.append(dist(lo)["median"])
+        top_labels.append(f"{s_ex['median']:.1f}%")
+        record("herd_correct", "exact_pct", system, s_ex)
         subset = rows_of(rows, system=system)
         note(
             f"herd_correct {system} runs={len(subset)} "
@@ -562,17 +683,17 @@ def fig_herd_correct():
             f"lost={sum(int(r['lost']) for r in subset)} "
             f"mismatch={sum(int(r['mismatch']) for r in subset)}"
         )
-    fig, ax = plt.subplots(figsize=(7.0, 2.4))
-    draw_one_each(
-        ax,
-        ["Native RC", "Blind", "R-AID"],
-        [item["data"][0] for item in data],
-        [NATIVE, BLIND, RAID],
-        ["", "xxx", "///"],
-    )
-    ax.set_ylabel("Exactly-once requests (%)")
-    ax.set_ylim(0, 118)
-    ax.set_title("HERD, 5 runs × 640 requests", loc="left", pad=2)
+    parts = [
+        {"label": "Exactly-once", "color": OK_C, "hatch": "", "values": exact_med},
+        {"label": "Executed twice", "color": DUP_C, "hatch": "xxx", "values": dup_med},
+        {"label": "Lost", "color": LOST_C, "hatch": "...", "values": lost_med},
+    ]
+    parts = [p for p in parts if any(v > 0 for v in p["values"])]
+    fig, ax = plt.subplots(figsize=(6.2, 2.55))
+    draw_stacked_bars(ax, [lbl for _, lbl in order], parts, dots=exact_dots, top_labels=top_labels)
+    ax.set_ylabel("In-flight RPCs (%)")
+    ax.set_title("HERD RPC recovery (5 runs × 640 mixed pre/post-failure requests)", loc="left", pad=18)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=len(parts), handlelength=1.4)
     finish(fig, "fig-herd-correct")
 
 
@@ -582,38 +703,93 @@ def fig_herd_recovery():
     if not meta_path.is_file() or not row_path.is_file():
         note("missing herd timeline trials")
         return
-    meta = read_csv(meta_path)
-    recovery = [float(row["recovery_us"]) for row in meta]
-    record("herd_recovery", "recovery_us", "raid", dist(recovery))
-    by_t = {}
-    for row in read_csv(row_path):
-        by_t.setdefault(int(row["t_us"]), []).append(float(row["kops"]))
-    xs = sorted(by_t)
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.45), gridspec_kw={"width_ratios": [1, 1.7]})
-    draw_bars(
-        axes[0],
-        ["R-AID"],
-        [{"label": "R-AID", "color": RAID, "hatch": "///", "data": [recovery]}],
-    )
-    axes[0].set_ylabel("Recovery (µs)")
-    axes[0].set_title("(a) Five link failures", loc="left", pad=2)
-    y_from_zero(axes[0], [recovery], 1.45)
-    med, lo, hi = [], [], []
-    for t in xs:
-        sample = dist(by_t[t])
-        med.append(sample["median"])
-        lo.append(sample["q1"])
-        hi.append(sample["q3"])
-    x_ms = [t / 1000.0 for t in xs]
-    axes[1].fill_between(x_ms, lo, hi, color=RAID, alpha=0.22, linewidth=0, zorder=1)
-    axes[1].plot(x_ms, med, color=RAID, linewidth=1.05, zorder=2)
-    fail_ms = float(meta[0]["fail_us"]) / 1000.0
-    axes[1].axvline(fail_ms, color=INK, linewidth=0.5, linestyle="--")
-    axes[1].set_xlabel("Time (ms)")
+    meta_rows = read_csv(meta_path)
+    tl_rows = read_csv(row_path)
+    has_mode = "mode" in meta_rows[0]
+    varuna_meta = [r for r in meta_rows if (r["mode"] == "varuna" if has_mode else True)]
+    rc_meta = [r for r in meta_rows if (r["mode"] == "rc_rebuild" if has_mode else False)]
+
+    rec_v = [float(r["recovery_us"]) / 1000.0 for r in varuna_meta]
+    record("herd_recovery", "recovery_ms", "raid", dist(rec_v))
+    rec_rc = [float(r["recovery_us"]) / 1000.0 for r in rc_meta]
+    if rec_rc:
+        record("herd_recovery", "recovery_ms", "rc_rebuild", dist(rec_rc))
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.55), gridspec_kw={"width_ratios": [1.0, 1.85]})
+    if rec_rc:
+        labels = ["RC rebuild", "R-AID\n(DCQP)"]
+        groups = [rec_rc, rec_v]
+        colors = [NATIVE, RAID]
+        hatches = ["", "///"]
+    else:
+        labels = ["R-AID\n(DCQP)"]
+        groups = [rec_v]
+        colors = [RAID]
+        hatches = ["///"]
+    draw_one_each(axes[0], labels, groups, colors, hatches)
+    axes[0].set_ylabel("Recovery time (ms)")
+    axes[0].set_title("(a) Recovery latency (5 runs)", loc="left", pad=4)
+    y_from_zero(axes[0], groups, 1.35)
+    samples = [dist(g) for g in groups]
+    annotate_bars(axes[0], np.arange(len(labels), dtype=float), samples, fmt="{:.2f} ms", pad_frac=0.04)
+    if rec_rc:
+        speedup = dist(rec_rc)["median"] / dist(rec_v)["median"]
+        axes[0].annotate(
+            f"{speedup:.1f}× faster",
+            xy=(1.0, dist(rec_v)["median"] + axes[0].get_ylim()[1] * 0.14),
+            ha="center",
+            fontsize=7.2,
+            fontweight="bold",
+            color=RAID,
+        )
+
+    def trace_for(mode_name):
+        by_t = {}
+        for row in tl_rows:
+            if has_mode and row["mode"] != mode_name:
+                continue
+            by_t.setdefault(int(row["t_us"]), []).append(float(row["kops"]))
+        xs = sorted(by_t)
+        # Drop any trailing empty sentinel bin beyond nominal record length
+        if xs and xs[-1] >= 20000:
+            xs = [x for x in xs if x < 20000]
+        med, lo, hi = [], [], []
+        for t in xs:
+            s = dist(by_t[t])
+            med.append(s["median"])
+            lo.append(s["q1"])
+            hi.append(s["q3"])
+        return xs, med, lo, hi
+
+    fail_ms = float(varuna_meta[0]["fail_us"]) / 1000.0
+    if rec_rc:
+        xs_rc, med_rc, lo_rc, hi_rc = trace_for("rc_rebuild")
+        x_rc = [t / 1000.0 - fail_ms for t in xs_rc]
+        axes[1].fill_between(x_rc, lo_rc, hi_rc, color=NATIVE, alpha=0.18, linewidth=0, zorder=1)
+        axes[1].plot(x_rc, med_rc, color=NATIVE, linewidth=1.1, linestyle="--", zorder=2, label="RC rebuild")
+    xs_v, med_v, lo_v, hi_v = trace_for("varuna")
+    x_v = [t / 1000.0 - fail_ms for t in xs_v]
+    axes[1].fill_between(x_v, lo_v, hi_v, color=RAID, alpha=0.22, linewidth=0, zorder=2)
+    axes[1].plot(x_v, med_v, color=RAID, linewidth=1.2, zorder=3, label="R-AID (DCQP)")
+    axes[1].axvline(0.0, color=INK, linewidth=0.6, linestyle=":", zorder=4)
+    axes[1].axvspan(0.0, dist(rec_v)["median"], color=RAID, alpha=0.14, zorder=0)
+    axes[1].set_xlim(-2.0, 9.0)
+    ymax_hr = max(med_v) * 1.24 if med_v else 300
+    axes[1].set_ylim(0, ymax_hr)
+    axes[1].text(dist(rec_v)["median"] + 0.15, ymax_hr * 0.48, f"R-AID: {dist(rec_v)['median']:.2f} ms", ha="left", va="center", fontsize=6.6, color=RAID, fontweight="bold")
+    if rec_rc:
+        axes[1].annotate(
+            "",
+            xy=(0.05, ymax_hr * 0.16),
+            xytext=(dist(rec_rc)["median"] - 0.05, ymax_hr * 0.16),
+            arrowprops={"arrowstyle": "<->", "color": NATIVE, "lw": 0.75},
+        )
+        axes[1].text(dist(rec_rc)["median"] / 2.0, ymax_hr * 0.21, f"RC rebuild: {dist(rec_rc)['median']:.2f} ms", ha="center", va="bottom", fontsize=6.5, color=NATIVE)
+    axes[1].set_xlabel("Time relative to QP failure (ms)")
     axes[1].set_ylabel("Throughput (K req/s)")
-    axes[1].set_title("(b) Median trace, band is the IQR", loc="left", pad=2)
-    axes[1].set_ylim(bottom=0)
+    axes[1].set_title("(b) Throughput trace (median ± IQR)", loc="left", pad=4)
     style_ax(axes[1])
+    legend(axes[1], "lower right")
     finish(fig, "fig-herd-recovery")
 
 
@@ -633,24 +809,51 @@ def fig_slow_path():
     slow = read_csv(slow_path)
     fast = read_csv(fast_path)
     threads = sorted(set(_by_threads(slow, "committed_ktps")) & set(_by_threads(fast, "committed_ktps")))
+    if not threads:
+        return
     slow_tp = [_by_threads(slow, "committed_ktps")[t] for t in threads]
     fast_tp = [_by_threads(fast, "committed_ktps")[t] for t in threads]
     slow_lat = [_by_threads(slow, "p50_us")[t] for t in threads]
     fast_lat = [_by_threads(fast, "p50_us")[t] for t in threads]
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.5))
-    draw_line(axes[0], threads, fast_tp, RAID, "s", "Fast path")
-    draw_line(axes[0], threads, slow_tp, SLOW, "^", "Slow path")
-    draw_line(axes[1], threads, fast_lat, RAID, "s", "Fast path")
-    draw_line(axes[1], threads, slow_lat, SLOW, "^", "Slow path")
-    for ax, ylabel, title in (
-        (axes[0], "Committed (K txn/s)", "(a) Throughput"),
-        (axes[1], "P50 latency (µs)", "(b) Latency"),
+    for i, t in enumerate(threads):
+        record("motor_slow", f"t{t}:ktps", "motor_varuna_slow", dist(slow_tp[i]))
+        record("motor_slow", f"t{t}:p50_us", "motor_varuna_slow", dist(slow_lat[i]))
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.55))
+    draw_line(axes[0], threads, fast_tp, RAID, "s", "R-AID (fast path)")
+    draw_line(axes[0], threads, slow_tp, SLOW, "^", "R-AID (2-phase CAS)")
+    draw_line(axes[1], threads, fast_lat, RAID, "s", "R-AID (fast path)")
+    draw_line(axes[1], threads, slow_lat, SLOW, "^", "R-AID (2-phase CAS)")
+    for ax, groups, ylabel, title in (
+        (axes[0], fast_tp + slow_tp, "Committed (K txn/s)", "(a) Throughput"),
+        (axes[1], fast_lat + slow_lat, "P50 latency (µs)", "(b) Latency"),
     ):
         log2_axis(ax, threads, [str(t) for t in threads])
         ax.set_xlabel("Threads")
         ax.set_ylabel(ylabel)
-        ax.set_title(title, loc="left", pad=2)
-        ax.set_ylim(bottom=0)
+        ax.set_title(title, loc="left", pad=4)
+        y_from_zero(ax, groups, pad=1.22)
+    # Annotate delta at highest thread count
+    tp_diff = (dist(slow_tp[-1])["median"] - dist(fast_tp[-1])["median"]) / dist(fast_tp[-1])["median"] * 100.0
+    lat_diff = dist(slow_lat[-1])["median"] - dist(fast_lat[-1])["median"]
+    axes[0].annotate(
+        f"{tp_diff:+.1f}%",
+        xy=(threads[-1], dist(slow_tp[-1])["median"]),
+        xytext=(-32, 8),
+        textcoords="offset points",
+        fontsize=6.8,
+        color=INK,
+        ha="right",
+        arrowprops={"arrowstyle": "-", "color": "#888888", "lw": 0.55},
+    )
+    axes[1].annotate(
+        f"+{lat_diff:.0f} µs",
+        xy=(threads[-1], dist(slow_lat[-1])["median"]),
+        xytext=(-14, 7),
+        textcoords="offset points",
+        fontsize=6.8,
+        color=INK,
+        ha="right",
+    )
     legend(axes[0], "upper left")
     legend(axes[1], "lower right")
     finish(fig, "fig-motor-slow")
@@ -663,13 +866,24 @@ def fig_motor_perf():
         return
     rows = read_csv(path)
     threads = sorted({int(r["threads"]) for r in rows})
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.5))
-    native_tp, raid_tp, native_lat, raid_lat = [], [], [], []
+    if not threads:
+        return
+    slow_path = MULTI / "motor_tpcc_slow.csv"
+    slow_rows = read_csv(slow_path) if slow_path.is_file() else []
+    slow_threads = sorted({int(r["threads"]) for r in slow_rows}) if slow_rows else []
+    has_slow = slow_threads == threads
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.55))
+    native_tp, raid_tp, slow_tp = [], [], []
+    native_lat, raid_lat, slow_lat = [], [], []
     for count in threads:
         native_tp.append(trials(rows, "committed_ktps", system="motor_native", threads=count))
         raid_tp.append(trials(rows, "committed_ktps", system="motor_varuna", threads=count))
         native_lat.append(trials(rows, "p50_us", system="motor_native", threads=count))
         raid_lat.append(trials(rows, "p50_us", system="motor_varuna", threads=count))
+        if has_slow:
+            slow_tp.append(_by_threads(slow_rows, "committed_ktps")[count])
+            slow_lat.append(_by_threads(slow_rows, "p50_us")[count])
         for system, tp, lat in (
             ("motor_native", native_tp[-1], native_lat[-1]),
             ("motor_varuna", raid_tp[-1], raid_lat[-1]),
@@ -685,21 +899,60 @@ def fig_motor_perf():
         _, _, pct_lat, delta = paired(rows, "p50_us", "motor_native", "motor_varuna", threads=count)
         record("motor_paired", f"t{count}:ktps", "raid-native", pct_tp)
         record("motor_paired", f"t{count}:p50", "raid-native", pct_lat, {"delta_us": delta["median"]})
+
     draw_line(axes[0], threads, native_tp, NATIVE, "o", "Native RC")
-    draw_line(axes[0], threads, raid_tp, RAID, "s", "R-AID")
+    draw_line(axes[0], threads, raid_tp, RAID, "s", "R-AID (fast)")
     draw_line(axes[1], threads, native_lat, NATIVE, "o", "Native RC")
-    draw_line(axes[1], threads, raid_lat, RAID, "s", "R-AID")
-    for ax, ylabel, title in (
-        (axes[0], "Committed (K txn/s)", "(a) Throughput"),
-        (axes[1], "P50 latency (µs)", "(b) Latency"),
+    draw_line(axes[1], threads, raid_lat, RAID, "s", "R-AID (fast)")
+    all_tp = native_tp + raid_tp
+    all_lat = native_lat + raid_lat
+    if has_slow:
+        draw_line(axes[0], threads, slow_tp, SLOW, "^", "R-AID (2-phase CAS)")
+        draw_line(axes[1], threads, slow_lat, SLOW, "^", "R-AID (2-phase CAS)")
+        all_tp = all_tp + slow_tp
+        all_lat = all_lat + slow_lat
+    for ax, groups, ylabel, title in (
+        (axes[0], all_tp, "Committed (K txn/s)", "(a) Throughput"),
+        (axes[1], all_lat, "P50 latency (µs)", "(b) P50 latency"),
     ):
         log2_axis(ax, threads, [str(t) for t in threads])
         ax.set_xlabel("Threads")
         ax.set_ylabel(ylabel)
-        ax.set_title(title, loc="left", pad=2)
-        ax.set_ylim(bottom=0)
+        ax.set_title(title, loc="left", pad=4)
+        y_from_zero(ax, groups, pad=1.24)
+    _, _, last_tp_pct, _ = paired(rows, "committed_ktps", "motor_native", "motor_varuna", threads=threads[-1])
+    _, _, last_lat_pct, last_lat_d = paired(rows, "p50_us", "motor_native", "motor_varuna", threads=threads[-1])
+    axes[0].annotate(
+        f"fast: {last_tp_pct['median']:+.1f}%",
+        xy=(threads[-1], dist(raid_tp[-1])["median"]),
+        xytext=(-14, 7),
+        textcoords="offset points",
+        fontsize=6.6,
+        color=RAID,
+        ha="right",
+    )
+    axes[1].annotate(
+        f"fast: +{last_lat_d['median']:.0f} µs ({last_lat_pct['median']:+.1f}%)",
+        xy=(threads[-1], dist(raid_lat[-1])["median"]),
+        xytext=(-12, -14),
+        textcoords="offset points",
+        fontsize=6.6,
+        color=RAID,
+        ha="right",
+    )
     legend(axes[0], "upper left")
+    legend(axes[1], "lower right")
     finish(fig, "fig-motor-perf")
+
+
+def _load_failover_group(path: Path, system_filter=None):
+    if not path.is_file():
+        return []
+    out = []
+    for row in read_csv(path):
+        if system_filter is None or row["system"] == system_filter:
+            out.append(row)
+    return out
 
 
 def fig_motor_failover():
@@ -708,89 +961,151 @@ def fig_motor_failover():
         note("missing motor_failover_trials.csv")
         return
     rows = read_csv(path)
-    finished = {"motor_blind": [], "motor_varuna": []}
-    recovery = {"motor_blind": [], "motor_varuna": []}
-    detect = {"motor_blind": [], "motor_varuna": []}
+    slow_rows = _load_failover_group(MULTI / "motor_failover_slow.csv")
+    rc_rows = _load_failover_group(MULTI / "motor_failover_rc_blocking.csv")
+
+    finished = {"motor_blind": [], "motor_varuna": [], "motor_varuna_slow": []}
+    incorrect_pct = {"motor_blind": [], "motor_varuna": [], "motor_varuna_slow": []}
+    recovery = {"motor_blind": [], "motor_varuna": [], "motor_varuna_slow": [], "motor_rc_blocking": []}
+    detect = {"motor_blind": [], "motor_varuna": [], "motor_varuna_slow": [], "motor_rc_blocking": []}
     native_abort = 0
     native_n = 0
-    for row in rows:
+
+    for row in rows + slow_rows + rc_rows:
         system = row["system"]
         if system == "motor_native":
             native_n += 1
             native_abort += int(row["aborted"])
-            note(
-                f"motor_failover native trial={row['trial']} aborted={row['aborted']} "
-                f"check={row['consistency_pass']}"
-            )
+            note(f"motor_failover native trial={row['trial']} aborted={row['aborted']} check={row['consistency_pass']}")
             continue
         decided = int(row["correct"]) + int(row["incorrect"])
         note(
             f"motor_failover {system} trial={row['trial']} correct={row['correct']} "
             f"incorrect={row['incorrect']} aborted={row['aborted']} check={row['consistency_pass']} "
-            f"recovery_us={row['recovery_us']} detect_us={row['detect_us']}"
+            f"recovery_us={row['recovery_us']} detect_us={row.get('detect_us', '')}"
         )
-        if row["aborted"] == "0" and decided > 0:
+        if system in finished and row["aborted"] == "0" and decided > 0:
             finished[system].append(100.0 * int(row["correct"]) / decided)
-        if row["recovery_us"]:
+            incorrect_pct[system].append(100.0 * int(row["incorrect"]) / decided)
+        if system in recovery and row.get("recovery_us"):
             recovery[system].append(float(row["recovery_us"]))
-        if row["detect_us"]:
+        if system in detect and row.get("detect_us"):
             detect[system].append(float(row["detect_us"]))
     note(f"motor_failover native aborted {native_abort}/{native_n}")
-    for system, values in finished.items():
-        if values:
-            record("motor_correct", "exact_pct", system, dist(values))
-    fig, ax = plt.subplots(figsize=(7.0, 2.4))
-    draw_one_each(
-        ax,
-        ["Blind retransmit", "R-AID"],
-        [finished["motor_blind"], finished["motor_varuna"]],
-        [BLIND, RAID],
-        ["xxx", "///"],
-    )
-    ax.set_ylabel("Exactly-once operations (%)")
-    ax.set_ylim(0, 118)
-    ax.set_title("Motor TPC-C, one link failure per run", loc="left", pad=2)
+
+    for system in ("motor_blind", "motor_varuna", "motor_varuna_slow"):
+        if finished[system]:
+            record("motor_correct", "exact_pct", system, dist(finished[system]))
+
+    # Figure: Correctness (Native RC vs Blind vs R-AID Fast vs R-AID 2-phase CAS)
+    bar_labels = ["Native RC", "Blind\nretransmit", "R-AID\n(fast)"]
+    exact_v = [0.0, dist(finished["motor_blind"])["median"], dist(finished["motor_varuna"])["median"]]
+    inc_v = [0.0, dist(incorrect_pct["motor_blind"])["median"], dist(incorrect_pct["motor_varuna"])["median"]]
+    abort_v = [100.0, 0.0, 0.0]
+    dots = [[0.0] * max(native_n, 1), finished["motor_blind"], finished["motor_varuna"]]
+    top_labels = ["0%\n(aborted)", f"{exact_v[1]:.1f}%", f"{exact_v[2]:.1f}%"]
+    if finished["motor_varuna_slow"]:
+        s_slow = dist(finished["motor_varuna_slow"])["median"]
+        bar_labels.append("R-AID\n(2-phase CAS)")
+        exact_v.append(s_slow)
+        inc_v.append(dist(incorrect_pct["motor_varuna_slow"])["median"])
+        abort_v.append(0.0)
+        dots.append(finished["motor_varuna_slow"])
+        top_labels.append(f"{s_slow:.1f}%")
+
+    parts = [
+        {"label": "Exactly-once", "color": OK_C, "hatch": "", "values": exact_v},
+        {"label": "Replayed / incorrect", "color": DUP_C, "hatch": "xxx", "values": inc_v},
+        {"label": "Aborted (no failover)", "color": LOST_C, "hatch": "...", "values": abort_v},
+    ]
+    fig, ax = plt.subplots(figsize=(6.8, 2.7))
+    draw_stacked_bars(ax, bar_labels, parts, dots=dots, top_labels=top_labels)
+    ax.set_ylim(0, 124)
+    ax.set_ylabel("In-flight operations (%)")
+    ax.set_title("Motor TPC-C recovery after ens1f0 link failure (5 trials each)", loc="left", pad=18)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=3, handlelength=1.4)
     finish(fig, "fig-motor-correct")
 
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.45))
-    panels = (
-        (axes[0], recovery, 1000.0, "Classification (ms)", "(a) After the NIC switches"),
-        (axes[1], detect, 1e6, "Detection (s)", "(b) RC timeout before the switch"),
+    # Figure: Recovery breakdown (Post-switch recovery latency vs Pre-switch detection)
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.65), gridspec_kw={"width_ratios": [1.35, 1.0]})
+
+    rec_specs = []
+    if recovery["motor_rc_blocking"]:
+        rec_specs.append(("Wait for\nRC rebuild", [v / 1000.0 for v in recovery["motor_rc_blocking"]], NATIVE, ""))
+    if recovery["motor_blind"]:
+        rec_specs.append(("Blind\n(DCQP)", [v / 1000.0 for v in recovery["motor_blind"]], BLIND, "xxx"))
+    if recovery["motor_varuna"]:
+        rec_specs.append(("R-AID\n(fast)", [v / 1000.0 for v in recovery["motor_varuna"]], RAID, "///"))
+    if recovery["motor_varuna_slow"]:
+        rec_specs.append(("R-AID\n(2-ph CAS)", [v / 1000.0 for v in recovery["motor_varuna_slow"]], SLOW, "\\\\\\"))
+
+    for lbl, vals, _, _ in rec_specs:
+        record("motor_recovery", "post_switch_ms", lbl.replace("\n", " "), dist(vals))
+    draw_one_each(
+        axes[0],
+        [s[0] for s in rec_specs],
+        [s[1] for s in rec_specs],
+        [s[2] for s in rec_specs],
+        [s[3] for s in rec_specs],
     )
-    for ax, source, scale, ylabel, title in panels:
-        blind = [v / scale for v in source["motor_blind"]]
-        raid = [v / scale for v in source["motor_varuna"]]
-        if blind:
-            record("motor_recovery", ylabel, "motor_blind", dist(blind))
-        if raid:
-            record("motor_recovery", ylabel, "motor_varuna", dist(raid))
-        labels, groups, colors, hatches = [], [], [], []
-        if blind:
-            labels.append("Blind retransmit")
-            groups.append(blind)
-            colors.append(BLIND)
-            hatches.append("xxx")
-        if raid:
-            labels.append("R-AID")
-            groups.append(raid)
-            colors.append(RAID)
-            hatches.append("///")
-        if not labels:
-            continue
-        draw_one_each(ax, labels, groups, colors, hatches)
-        ax.set_ylabel(ylabel)
-        ax.set_title(title, loc="left", pad=2)
-        y_from_zero(ax, [blind, raid], 1.45)
+    if recovery["motor_rc_blocking"]:
+        axes[0].set_yscale("log")
+        axes[0].set_ylim(1.0, max(max(s[1]) for s in rec_specs) * 4.5)
+        for x, (_, vals, _, _) in enumerate(rec_specs):
+            med = dist(vals)["median"]
+            top = max(vals)
+            txt = f"{med / 1000.0:.2f} s" if med >= 500 else f"{med:.1f} ms"
+            axes[0].text(x, top * 1.28, txt, ha="center", va="bottom", fontsize=6.8, color=INK)
+        speedup = dist(rec_specs[0][1])["median"] / dist([v / 1000.0 for v in recovery["motor_varuna"]])["median"]
+        axes[0].text(
+            len(rec_specs) - 1.5,
+            max(max(s[1]) for s in rec_specs) * 0.45,
+            f"~{speedup:.0f}× faster\nvia DCQP",
+            ha="center",
+            va="center",
+            fontsize=7.2,
+            fontweight="bold",
+            color=RAID,
+        )
+    else:
+        y_from_zero(axes[0], [s[1] for s in rec_specs], 1.38)
+        annotate_bars(axes[0], np.arange(len(rec_specs), dtype=float), [dist(s[1]) for s in rec_specs], fmt="{:.1f} ms")
+    axes[0].set_ylabel("Recovery after switch (ms)")
+    axes[0].set_title("(a) Recovery after NIC switch", loc="left", pad=4)
+
+    det_specs = []
+    if detect["motor_rc_blocking"]:
+        det_specs.append(("RC\nrebuild", [v / 1e6 for v in detect["motor_rc_blocking"]], NATIVE, ""))
+    if detect["motor_blind"]:
+        det_specs.append(("Blind", [v / 1e6 for v in detect["motor_blind"]], BLIND, "xxx"))
+    if detect["motor_varuna"]:
+        det_specs.append(("R-AID\n(fast)", [v / 1e6 for v in detect["motor_varuna"]], RAID, "///"))
+    if detect["motor_varuna_slow"]:
+        det_specs.append(("R-AID\n(2-ph)", [v / 1e6 for v in detect["motor_varuna_slow"]], SLOW, "\\\\\\"))
+    for lbl, vals, _, _ in det_specs:
+        record("motor_recovery", "detect_s", lbl.replace("\n", " "), dist(vals))
+    draw_one_each(
+        axes[1],
+        [s[0] for s in det_specs],
+        [s[1] for s in det_specs],
+        [s[2] for s in det_specs],
+        [s[3] for s in det_specs],
+    )
+    y_from_zero(axes[1], [s[1] for s in det_specs], 1.35)
+    annotate_bars(axes[1], np.arange(len(det_specs), dtype=float), [dist(s[1]) for s in det_specs], fmt="{:.2f} s")
+    axes[1].set_ylabel("Detection (s)")
+    axes[1].set_title("(b) RC timeout before switch", loc="left", pad=4)
     finish(fig, "fig-motor-recovery")
     fig_motor_timeline()
 
 
-def _motor_traces():
+def _motor_traces(prefix="varuna"):
     folder = MULTI / "timelines"
     traces = []
+    metas = []
     if not folder.is_dir():
-        return traces
-    for meta_path in sorted(folder.glob("varuna_*_meta.csv")):
+        return traces, metas
+    for meta_path in sorted(folder.glob(f"{prefix}_*_meta.csv")):
         stem = meta_path.name[: -len("_meta.csv")]
         data_path = folder / f"{stem}.csv"
         if not data_path.is_file():
@@ -805,22 +1120,34 @@ def _motor_traces():
             t_ms = (int(float(row["t_ns"])) - fail_ns) / 1e6
             points.append((t_ms, float(row["committed_ktps"])))
         traces.append(points)
-    return traces
+        metas.append(meta)
+    return traces, metas
 
 
-def _binned(traces, start, end, width):
+def _binned_zero_filled(traces, start, end, width):
+    """Bin traces in [start, end) with zero-fill inside observed trace span.
+
+    A missing probe inside a trace's active window [first_t, last_t] means the
+    worker was stalled (0 K txn/s) rather than unmeasured.
+    """
+    spans = [(min(t for t, _ in tr), max(t for t, _ in tr)) for tr in traces if tr]
     xs, med, lo, hi = [], [], [], []
     edge = start
     while edge < end:
         nxt = edge + width
+        mid = edge + width / 2.0
         chosen = []
-        for trace in traces:
-            values = [y for t, y in trace if edge <= t < nxt]
+        for tr, (t_min, t_max) in zip(traces, spans):
+            if mid < t_min or mid > t_max:
+                continue
+            values = [y for t, y in tr if edge <= t < nxt]
             if values:
-                chosen.append(dist(values)["median"])
+                chosen.append(sum(values) / len(values))
+            else:
+                chosen.append(0.0)
         if chosen:
             sample = dist(chosen)
-            xs.append(edge + width / 2.0)
+            xs.append(mid)
             med.append(sample["median"])
             lo.append(sample["q1"])
             hi.append(sample["q3"])
@@ -828,46 +1155,74 @@ def _binned(traces, start, end, width):
     return xs, med, lo, hi
 
 
-def _break_gaps(xs, med, lo, hi, gap):
-    out_x, out_m, out_lo, out_hi = [], [], [], []
-    prev = None
-    for x, m, a, b in zip(xs, med, lo, hi):
-        if prev is not None and x - prev > gap:
-            out_x.append(prev)
-            out_m.append(np.nan)
-            out_lo.append(np.nan)
-            out_hi.append(np.nan)
-        out_x.append(x)
-        out_m.append(m)
-        out_lo.append(a)
-        out_hi.append(b)
-        prev = x
-    return out_x, out_m, out_lo, out_hi
-
-
 def fig_motor_timeline():
-    traces = _motor_traces()
-    if not traces:
+    varuna_traces, varuna_metas = _motor_traces("varuna")
+    if not varuna_traces:
         note("missing motor timelines")
         return
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.45))
-    windows = (
-        (axes[0], -2500, 800, 40, "(a) The stall is the detection gap"),
-        (axes[1], -10, 40, 5, "(b) 40 ms after the switch"),
-    )
-    for ax, start, end, width, title in windows:
-        xs, med, lo, hi = _binned(traces, start, end, width)
-        if xs:
-            xs, med, lo, hi = _break_gaps(xs, med, lo, hi, width * 1.5)
-            ax.fill_between(xs, lo, hi, color=RAID, alpha=0.22, linewidth=0, zorder=1)
-            ax.plot(xs, med, color=RAID, linewidth=1.05, zorder=2)
-        ax.axvline(0, color=INK, linewidth=0.5, linestyle="--")
-        ax.set_xlim(start, end)
-        ax.set_ylim(bottom=0)
-        ax.set_xlabel("Time from NIC switch (ms)")
-        ax.set_ylabel("Committed (K txn/s)")
-        ax.set_title(title, loc="left", pad=2)
-        style_ax(ax)
+    rc_traces, rc_metas = _motor_traces("rc_blocking")
+
+    detect_ms = dist([float(m["detect_us"]) / 1000.0 for m in varuna_metas if float(m.get("detect_us", 0)) > 0])["median"]
+    rc_ready_ms = dist([float(m["rc_ready_us"]) / 1000.0 for m in varuna_metas if float(m.get("rc_ready_us", 0)) > 0])["median"] if any(float(m.get("rc_ready_us", 0)) > 0 for m in varuna_metas) else None
+    rec_v_ms = dist([float(m["recovery_us"]) / 1000.0 for m in varuna_metas if float(m.get("recovery_us", 0)) > 0])["median"]
+    rec_rc_ms = dist([float(m["recovery_us"]) / 1000.0 for m in rc_metas if float(m.get("recovery_us", 0)) > 0])["median"] if rc_metas else None
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.65), gridspec_kw={"width_ratios": [1.25, 1.0]})
+
+    # Panel (a): Full failover lifecycle including detection, DCQP phase, and background RC ready
+    ax = axes[0]
+    ax.axvspan(-detect_ms, 0, color="#ECECEC", alpha=0.85, zorder=0)
+    if rc_traces:
+        xs_r, med_r, lo_r, hi_r = _binned_zero_filled(rc_traces, -2200, 4100, 100)
+        ax.fill_between([x / 1000.0 for x in xs_r], lo_r, hi_r, color=NATIVE, alpha=0.14, linewidth=0, zorder=1)
+        ax.plot([x / 1000.0 for x in xs_r], med_r, color=NATIVE, linewidth=1.05, linestyle="--", zorder=2, label="Wait for RC rebuild")
+    xs_v, med_v, lo_v, hi_v = _binned_zero_filled(varuna_traces, -2200, 4100, 100)
+    ax.fill_between([x / 1000.0 for x in xs_v], lo_v, hi_v, color=RAID, alpha=0.22, linewidth=0, zorder=2)
+    ax.plot([x / 1000.0 for x in xs_v], med_v, color=RAID, linewidth=1.15, zorder=3, label="R-AID (DCQP + bg RC)")
+    ax.axvline(0.0, color=INK, linewidth=0.65, linestyle=":", zorder=4)
+    if rc_ready_ms:
+        ax.axvline(rc_ready_ms / 1000.0, color=RAID, linewidth=0.6, linestyle="-.", alpha=0.75, zorder=3)
+    ymax_a = max(max(hi_v, default=6.0), max(hi_r, default=6.0) if rc_traces else 6.0) * 1.24
+    ax.set_xlim(-2.2, 4.1)
+    ax.set_ylim(0, ymax_a)
+    ax.text(-detect_ms / 2000.0, ymax_a * 0.88, "RC timeout\ndetection", ha="center", va="top", fontsize=6.4, color="#555555")
+    if rc_ready_ms:
+        ax.text(rc_ready_ms / 1000.0 + 0.08, ymax_a * 0.67, "BG RC\nready", ha="left", va="top", fontsize=6.4, color=RAID)
+    ax.set_xlabel("Time from NIC switch (s)")
+    ax.set_ylabel("Committed (K txn/s)")
+    ax.set_title("(a) Full failover lifecycle (100 ms bins)", loc="left", pad=4)
+    style_ax(ax)
+    legend(ax, "upper right")
+
+    # Panel (b): Post-switch window highlighting immediate DCQP takeover vs RC blocking stall
+    ax = axes[1]
+    zoom_end = 2200 if rc_traces else 1200
+    if rc_traces:
+        xs_r, med_r, lo_r, hi_r = _binned_zero_filled(rc_traces, -100, zoom_end, 50)
+        ax.fill_between(xs_r, lo_r, hi_r, color=NATIVE, alpha=0.15, linewidth=0, zorder=1)
+        ax.plot(xs_r, med_r, color=NATIVE, linewidth=1.05, linestyle="--", zorder=2, label="Wait for RC")
+    xs_v, med_v, lo_v, hi_v = _binned_zero_filled(varuna_traces, -100, zoom_end, 50)
+    ax.fill_between(xs_v, lo_v, hi_v, color=RAID, alpha=0.22, linewidth=0, zorder=2)
+    ax.plot(xs_v, med_v, color=RAID, linewidth=1.15, zorder=3, label="R-AID (DCQP)")
+    ax.axvline(0.0, color=INK, linewidth=0.65, linestyle=":", zorder=4)
+    if rec_rc_ms:
+        ax.axvline(rec_rc_ms, color=NATIVE, linewidth=0.6, linestyle=":", alpha=0.8, zorder=3)
+    ymax_b = max(max(hi_v, default=5.0), max(hi_r, default=5.0) if rc_traces else 5.0) * 1.28
+    ax.set_xlim(-100, zoom_end)
+    ax.set_ylim(0, ymax_b)
+    ax.text(60, ymax_b * 0.90, f"DCQP resumes in {rec_v_ms:.1f} ms", ha="left", va="top", fontsize=6.6, color=RAID, fontweight="bold")
+    if rec_rc_ms:
+        ax.annotate(
+            "",
+            xy=(30, ymax_b * 0.14),
+            xytext=(rec_rc_ms - 60, ymax_b * 0.14),
+            arrowprops={"arrowstyle": "<->", "color": NATIVE, "lw": 0.75},
+        )
+        ax.text(rec_rc_ms * 0.48, ymax_b * 0.18, f"RC stalled ({rec_rc_ms / 1000.0:.2f} s)", ha="center", va="bottom", fontsize=6.5, color=NATIVE)
+    ax.set_xlabel("Time after NIC switch (ms)")
+    ax.set_ylabel("Committed (K txn/s)")
+    ax.set_title("(b) Immediate post-switch window", loc="left", pad=4)
+    style_ax(ax)
     finish(fig, "fig-motor-timeline")
 
 

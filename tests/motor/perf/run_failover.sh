@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fail the client data NIC during TPC-C and record recovery outcomes.
 #
-# Varuna selective recovery and blind retransmission (VARUNA_FULL_RETRANSMIT=1)
+# Varuna selective recovery and blind retransmission (RAID_FULL_RETRANSMIT=1)
 # use the probe-enabled Varuna client. Native Motor has no NIC failover.
 # The timeline is the selective run.
 #
@@ -199,10 +199,10 @@ run_case() {
 only=${1:-all}
 if [[ "${only}" == all || "${only}" == varuna ]]; then
   run_case varuna varuna "${MOTOR}/build-varuna-probe/compute_node/run/run" \
-    "${VARUNA_FAILOVER_ENV:-}" "${VARUNA_FAILOVER_WAIT:-150}"
+    "${RAID_FAILOVER_ENV:-}" "${RAID_FAILOVER_WAIT:-150}"
 fi
 if [[ "${only}" == all || "${only}" == blind ]]; then
-  run_case blind varuna "${MOTOR}/build-varuna-probe/compute_node/run/run" "VARUNA_FULL_RETRANSMIT=1" 150
+  run_case blind varuna "${MOTOR}/build-varuna-probe/compute_node/run/run" "RAID_FULL_RETRANSMIT=1" 150
 fi
 if [[ "${only}" == all || "${only}" == native ]]; then
   run_case native native "${MOTOR}/build-native/compute_node/run/run" "" 40
