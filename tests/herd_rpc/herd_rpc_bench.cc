@@ -15,6 +15,8 @@
 #include <fcntl.h>
 #include <infiniband/verbs.h>
 #include <netinet/in.h>
+#include <pthread.h>
+#include <sched.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -41,6 +43,16 @@ constexpr int kMicaMaxValue = 64 - (16 + 1 + 1);
 constexpr int kGidIndex = 3;
 constexpr int kIbPort = 1;
 constexpr int kBurst = 16;
+constexpr int kMaxScaleQps = 32;
+constexpr size_t kSharedBufBytes = 64 * 1024;
+
+void pin_thread_to_cpu(int cpu_id) {
+    if (cpu_id < 0) return;
+    cpu_set_t cpuset;
+    CPU_ZERO(&cpuset);
+    CPU_SET(cpu_id, &cpuset);
+    (void)pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &cpuset);
+}
 
 struct MicaKey {
     uint64_t unused;
@@ -87,6 +99,7 @@ struct NativeConn {
     ibv_qp *qp = nullptr;
     ibv_mr *mr = nullptr;
     void *buf = nullptr;
+    bool owns_buf = false;
     uint32_t rkey = 0;
     uint64_t remote_addr = 0;
     int fd = -1;
@@ -246,9 +259,11 @@ NativeConn open_native_conn(const char *dev, void *shared_buf, size_t bytes) {
     if (c.pd == nullptr) die("ibv_alloc_pd");
     if (shared_buf != nullptr) {
         c.buf = shared_buf;
+        c.owns_buf = false;
     } else {
         if (posix_memalign(&c.buf, 4096, bytes) != 0) die("posix_memalign");
         std::memset(c.buf, 0, bytes);
+        c.owns_buf = true;
     }
     c.mr = ibv_reg_mr(c.pd, c.buf, bytes,
                       IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_READ | IBV_ACCESS_REMOTE_WRITE);
@@ -267,6 +282,35 @@ NativeConn open_native_conn(const char *dev, void *shared_buf, size_t bytes) {
     if (c.cq == nullptr || c.qp == nullptr) die("create qp");
     modify_init(c.qp);
     return c;
+}
+
+void close_native_conn(NativeConn *c) {
+    if (c == nullptr) return;
+    if (c->qp != nullptr) {
+        (void)ibv_destroy_qp(c->qp);
+        c->qp = nullptr;
+    }
+    if (c->cq != nullptr) {
+        (void)ibv_destroy_cq(c->cq);
+        c->cq = nullptr;
+    }
+    if (c->mr != nullptr) {
+        (void)ibv_dereg_mr(c->mr);
+        c->mr = nullptr;
+    }
+    if (c->pd != nullptr) {
+        (void)ibv_dealloc_pd(c->pd);
+        c->pd = nullptr;
+    }
+    if (c->ctx != nullptr) {
+        (void)ibv_close_device(c->ctx);
+        c->ctx = nullptr;
+    }
+    if (c->owns_buf && c->buf != nullptr) {
+        std::free(c->buf);
+    }
+    c->buf = nullptr;
+    c->owns_buf = false;
 }
 
 Exch local_exch(const NativeConn &c, uint32_t psn, uint64_t addr) {
@@ -398,7 +442,8 @@ uint64_t percentile(std::vector<uint64_t> lat, int pct) {
 raid::core::LocalNicConfig make_nic_cfg(raid::core::NicId nic_id,
                                         const char *mlx_name,
                                         bool is_server,
-                                        uint16_t ctrl_port) {
+                                        uint16_t ctrl_port,
+                                        const char *server_ip_hint = nullptr) {
     raid::core::LocalNicConfig nic{};
     nic.nic_id = nic_id;
     nic.rail_id = nic_id;
@@ -406,12 +451,14 @@ raid::core::LocalNicConfig make_nic_cfg(raid::core::NicId nic_id,
     nic.port_num = 1;
     nic.ctrl_port = ctrl_port;
     nic.require_ipv4_gid = true;
+    const bool local_loopback =
+        (server_ip_hint != nullptr && std::strcmp(server_ip_hint, "10.10.1.1") == 0);
     if (std::strcmp(mlx_name, "mlx5_2") == 0) {
         nic.eth_name = "ens1f0";
-        nic.ip = is_server ? "10.10.1.3" : "10.10.1.1";
+        nic.ip = (is_server && !local_loopback) ? "10.10.1.3" : "10.10.1.1";
     } else if (std::strcmp(mlx_name, "mlx5_3") == 0) {
         nic.eth_name = "ens1f1";
-        nic.ip = is_server ? "10.10.1.4" : "10.10.1.2";
+        nic.ip = (is_server && !local_loopback) ? "10.10.1.4" : "10.10.1.2";
     } else {
         std::fprintf(stderr, "Unsupported device %s (must be mlx5_2 or mlx5_3)\n", mlx_name);
         std::exit(1);
@@ -424,16 +471,18 @@ std::unique_ptr<raid::core::Node> create_raid_node(raid::core::NodeId node_id,
                                                    const char *primary_dev,
                                                    const char *backup_dev,
                                                    uint16_t base_ctrl_port,
-                                                   raid::core::DcBridgeMode dc_mode) {
+                                                   raid::core::DcBridgeMode dc_mode,
+                                                   const char *server_ip_hint = nullptr) {
     raid::core::EnableMlx5DcBridgePlugin();
     raid::core::NodeConfig cfg{};
     cfg.node_id = node_id;
     cfg.dc_bridge.mode = dc_mode;
     cfg.dc_bridge.dci_pool_size = 4;
     cfg.nic_poll_ms = 5;
-    cfg.nics.push_back(make_nic_cfg(0, primary_dev, is_server, base_ctrl_port));
+    cfg.nics.push_back(make_nic_cfg(0, primary_dev, is_server, base_ctrl_port, server_ip_hint));
     if (backup_dev != nullptr && std::strcmp(primary_dev, backup_dev) != 0) {
-        cfg.nics.push_back(make_nic_cfg(1, backup_dev, is_server, static_cast<uint16_t>(base_ctrl_port + 1)));
+        cfg.nics.push_back(make_nic_cfg(1, backup_dev, is_server,
+                                        static_cast<uint16_t>(base_ctrl_port + 1), server_ip_hint));
     }
     std::unique_ptr<raid::core::Node> node;
     raid::Status st = raid::core::Node::Create(cfg, &node);
@@ -475,41 +524,46 @@ int tcp_connect(const char *ip, int port) {
     return fd;
 }
 
-void poll_herd_slots(Remote *remote, std::atomic<bool> *run) {
+void poll_herd_partition(Remote *remotes, int q_begin, int q_end, std::atomic<bool> *run, int cpu) {
+    pin_thread_to_cpu(cpu);
     while (run->load(std::memory_order_relaxed)) {
-        for (int i = 0; i < kBurst; i++) {
-            uint8_t op = *reinterpret_cast<volatile uint8_t *>(&remote->slots[i].req.opcode);
-            if (op < kHerdOpPut) {
-                continue;
+        for (int qi = q_begin; qi < q_end; qi++) {
+            Remote *remote = &remotes[qi];
+            for (int i = 0; i < kBurst; i++) {
+                uint8_t op = *reinterpret_cast<volatile uint8_t *>(&remote->slots[i].req.opcode);
+                if (op < kHerdOpPut) {
+                    continue;
+                }
+                remote->slots[i].req.opcode = static_cast<uint8_t>(op - kHerdMicaOffset);
+                uint64_t seen = 0;
+                std::memcpy(&seen, remote->slots[i].req.value, sizeof(seen));
+                __atomic_store_n(&remote->slots[i].seen, seen, __ATOMIC_RELEASE);
+                __atomic_fetch_add(&remote->slots[i].exec, 1, __ATOMIC_RELEASE);
             }
-            remote->slots[i].req.opcode = static_cast<uint8_t>(op - kHerdMicaOffset);
-            uint64_t seen = 0;
-            std::memcpy(&seen, remote->slots[i].req.value, sizeof(seen));
-            __atomic_store_n(&remote->slots[i].seen, seen, __ATOMIC_RELEASE);
-            __atomic_fetch_add(&remote->slots[i].exec, 1, __ATOMIC_RELEASE);
         }
     }
 }
 
 void serve(const char *ip, int port, const char *dev, const char *backup_dev) {
     void *shared_buf = nullptr;
-    if (posix_memalign(&shared_buf, 4096, 4096) != 0) die("posix_memalign");
-    std::memset(shared_buf, 0, 4096);
+    if (posix_memalign(&shared_buf, 4096, kSharedBufBytes) != 0) die("posix_memalign");
+    std::memset(shared_buf, 0, kSharedBufBytes);
 
     const uint16_t raid_port = static_cast<uint16_t>(port + 100);
     auto raid_node = create_raid_node(/*node_id=*/2, /*is_server=*/true, dev, backup_dev,
-                                      raid_port, raid::core::DcBridgeMode::kAlways);
+                                      raid_port, raid::core::DcBridgeMode::kAlways, ip);
     raid::MemRegion raid_mr{};
-    if (!raid_node->RegisterMemory(shared_buf, 4096, &raid_mr).ok() ||
+    if (!raid_node->RegisterMemory(shared_buf, kSharedBufBytes, &raid_mr).ok() ||
         !raid_node->Start().ok()) {
         std::fprintf(stderr, "raid server Start failed\n");
         std::exit(1);
     }
 
-    NativeConn primary = open_native_conn(dev, shared_buf, 4096);
+    NativeConn primary = open_native_conn(dev, shared_buf, kSharedBufBytes);
     int listen_fd = listen_on(ip, port);
-    std::printf("herd bench listening %s:%d dev=%s backup=%s raid_ctrl=%u imm=1\n",
-                ip, port, dev, backup_dev, static_cast<unsigned>(raid_port));
+    std::printf("herd bench listening %s:%d dev=%s backup=%s raid_ctrl=%u imm_shards=%u\n",
+                ip, port, dev, backup_dev, static_cast<unsigned>(raid_port),
+                static_cast<unsigned>(raid_node->ImmCqShardsPerNic()));
     std::fflush(stdout);
 
     for (;;) {
@@ -521,7 +575,9 @@ void serve(const char *ip, int port, const char *dev, const char *backup_dev) {
         send_line(fd, "UP\n");
 
         std::atomic<bool> run{true};
-        std::thread poller(poll_herd_slots, static_cast<Remote *>(shared_buf), &run);
+        std::vector<std::thread> pollers;
+        pollers.emplace_back(poll_herd_partition, static_cast<Remote *>(shared_buf), 0, 1, &run, 0);
+        std::vector<NativeConn> extra_native;
         for (;;) {
             char line[64];
             recv_line(fd, line, sizeof(line));
@@ -535,11 +591,48 @@ void serve(const char *ip, int port, const char *dev, const char *backup_dev) {
                 send_line(fd, "READY\n");
                 continue;
             }
+            if (std::strcmp(line, "SHARDS") == 0) {
+                char resp[32];
+                std::snprintf(resp, sizeof(resp), "SHARDS %u\n",
+                              static_cast<unsigned>(raid_node->ImmCqShardsPerNic()));
+                send_line(fd, resp);
+                continue;
+            }
+            if (std::strncmp(line, "SCALE ", 6) == 0) {
+                int nq = std::atoi(line + 6);
+                if (nq < 1) nq = 1;
+                if (nq > kMaxScaleQps) nq = kMaxScaleQps;
+                run.store(false, std::memory_order_release);
+                for (auto &th : pollers) th.join();
+                pollers.clear();
+                for (auto &ec : extra_native) close_native_conn(&ec);
+                extra_native.clear();
+                extra_native.reserve(static_cast<size_t>(nq - 1));
+                for (int qi = 1; qi < nq; qi++) {
+                    NativeConn ec = open_native_conn(dev, shared_buf, kSharedBufBytes);
+                    ec.fd = fd;
+                    const uint64_t q_addr = addr + static_cast<uint64_t>(qi) * sizeof(Remote);
+                    handshake(&ec, local_exch(ec, static_cast<uint32_t>(100 + qi), q_addr));
+                    extra_native.push_back(ec);
+                }
+                run.store(true, std::memory_order_release);
+                const int n_workers = std::min(nq, 12);
+                for (int wi = 0; wi < n_workers; wi++) {
+                    const int qb = (wi * nq) / n_workers;
+                    const int qe = ((wi + 1) * nq) / n_workers;
+                    pollers.emplace_back(poll_herd_partition, static_cast<Remote *>(shared_buf),
+                                         qb, qe, &run, wi);
+                }
+                send_line(fd, "SCALED\n");
+                continue;
+            }
             std::fprintf(stderr, "unknown command %s\n", line);
             break;
         }
-        run.store(false);
-        poller.join();
+        run.store(false, std::memory_order_release);
+        for (auto &th : pollers) th.join();
+        for (auto &ec : extra_native) close_native_conn(&ec);
+        extra_native.clear();
         ::close(fd);
         qp_reset_init(&primary);
     }
@@ -564,6 +657,11 @@ struct ClientHarness {
         if (raid_local_buf != nullptr) {
             std::free(raid_local_buf);
         }
+        close_native_conn(&primary);
+        if (fd >= 0) {
+            ::close(fd);
+            fd = -1;
+        }
     }
 };
 
@@ -573,7 +671,7 @@ std::unique_ptr<ClientHarness> connect_harness(const char *ip,
                                                const char *backup_dev,
                                                raid::core::DcBridgeMode dc_mode) {
     auto h = std::make_unique<ClientHarness>();
-    h->primary = open_native_conn(primary_dev, nullptr, 4096);
+    h->primary = open_native_conn(primary_dev, nullptr, kSharedBufBytes);
     h->fd = tcp_connect(ip, port);
     h->primary.fd = h->fd;
     handshake(&h->primary, local_exch(h->primary, 11, 0));
@@ -584,12 +682,14 @@ std::unique_ptr<ClientHarness> connect_harness(const char *ip,
         std::exit(1);
     }
 
-    if (posix_memalign(&h->raid_local_buf, 4096, 4096) != 0) die("posix_memalign");
-    std::memset(h->raid_local_buf, 0, 4096);
+    if (posix_memalign(&h->raid_local_buf, 4096, kSharedBufBytes) != 0) die("posix_memalign");
+    std::memset(h->raid_local_buf, 0, kSharedBufBytes);
 
-    h->raid_node = create_raid_node(/*node_id=*/1, /*is_server=*/false, primary_dev, backup_dev,
-                                    0, dc_mode);
-    if (!h->raid_node->RegisterMemory(h->raid_local_buf, 4096, &h->raid_local_mr).ok() ||
+    const raid::core::NodeId client_nid =
+        static_cast<raid::core::NodeId>(1000u + (static_cast<uint32_t>(getpid()) & 0x7FFFu));
+    h->raid_node = create_raid_node(client_nid, /*is_server=*/false, primary_dev, backup_dev,
+                                    0, dc_mode, ip);
+    if (!h->raid_node->RegisterMemory(h->raid_local_buf, kSharedBufBytes, &h->raid_local_mr).ok() ||
         !h->raid_node->Start().ok()) {
         std::fprintf(stderr, "raid client Start failed\n");
         std::exit(1);
@@ -957,12 +1057,289 @@ void run_timeline(const char *ip,
     send_line(h->fd, "QUIT\n");
 }
 
+void run_scale(const char *ip,
+               int port,
+               const char *dev,
+               double seconds,
+               int num_qps,
+               int depth,
+               const char *which_sys,
+               const char *backup_dev) {
+    if (num_qps < 1) num_qps = 1;
+    if (num_qps > 24) num_qps = 24;
+    if (depth < 1) depth = 1;
+    if (depth > kBurst) depth = kBurst;
+
+    auto h = connect_harness(ip, port, dev, backup_dev, raid::core::DcBridgeMode::kAlways);
+    if (backup_dev != nullptr && std::strcmp(dev, backup_dev) != 0) {
+        raid::core::RoutingPolicy stripe_pol =
+            raid::core::StrictRailPolicy(raid::core::RebalanceMode::kSticky);
+        stripe_pol.select_path = [](const std::vector<raid::core::PathCandidate> &candidates,
+                                    raid::core::PathId current,
+                                    uint64_t flow_key) -> raid::core::PathId {
+            std::vector<raid::core::PathId> same_rail;
+            for (const auto &c : candidates) {
+                if (c.IsUsableRdma() && c.IsSameRail()) {
+                    if (c.path == current) return current;
+                    same_rail.push_back(c.path);
+                }
+            }
+            if (same_rail.empty()) return raid::core::PathId{};
+            std::sort(same_rail.begin(), same_rail.end(),
+                      [](const raid::core::PathId &a, const raid::core::PathId &b) {
+                          return a.local_nic < b.local_nic;
+                      });
+            const size_t idx = static_cast<size_t>((flow_key & 0xFFFFFFFFu) - 1u) % same_rail.size();
+            return same_rail[idx];
+        };
+        h->raid_node->SetRoutingPolicy(std::move(stripe_pol));
+    }
+
+    send_line(h->fd, "SHARDS\n");
+    char shard_resp[32]{};
+    recv_line(h->fd, shard_resp, sizeof(shard_resp));
+    unsigned server_shards = 0;
+    (void)std::sscanf(shard_resp, "SHARDS %u", &server_shards);
+
+    std::vector<NativeConn> extra_native;
+    std::vector<NativeConn *> native_qps;
+    native_qps.push_back(&h->primary);
+    if (num_qps > 1) {
+        char cmd[32];
+        std::snprintf(cmd, sizeof(cmd), "SCALE %d\n", num_qps);
+        send_line(h->fd, cmd);
+        extra_native.reserve(static_cast<size_t>(num_qps - 1));
+        for (int qi = 1; qi < num_qps; qi++) {
+            NativeConn ec = open_native_conn(dev, nullptr, 4096);
+            ec.fd = h->fd;
+            handshake(&ec, local_exch(ec, static_cast<uint32_t>(200 + qi), 0));
+            extra_native.push_back(ec);
+        }
+        char scaled[16]{};
+        recv_line(h->fd, scaled, sizeof(scaled));
+        if (std::strcmp(scaled, "SCALED") != 0) {
+            std::fprintf(stderr, "SCALE failed: %s\n", scaled);
+            std::exit(1);
+        }
+        for (auto &ec : extra_native) {
+            native_qps.push_back(&ec);
+        }
+    }
+
+    std::vector<std::shared_ptr<raid::core::LogicalQueue>> rqs;
+    if (!h->raid_node->OpenQueueBatch(h->peer_id, static_cast<size_t>(num_qps), &rqs).ok() ||
+        static_cast<int>(rqs.size()) != num_qps) {
+        std::fprintf(stderr, "OpenQueueBatch(%d) failed\n", num_qps);
+        std::exit(1);
+    }
+
+    HerdRequest sample = make_put(1);
+    for (int qi = 0; qi < num_qps; qi++) {
+        void *raid_qbuf =
+            static_cast<uint8_t *>(h->raid_local_buf) + static_cast<size_t>(qi) * kBurst * 64;
+        const uint64_t raid_rbase =
+            h->remote_base_addr + static_cast<uint64_t>(qi) * sizeof(Remote);
+        for (int i = 0; i < 64; i++) {
+            post_native_request_at(native_qps[static_cast<size_t>(qi)], 0, sample, 0);
+            wait_native_cqes(native_qps[static_cast<size_t>(qi)], 1);
+            post_raid_request_at(rqs[static_cast<size_t>(qi)].get(), raid_qbuf, raid_rbase, 0,
+                                 sample, 1);
+            ibv_wc wc{};
+            (void)rqs[static_cast<size_t>(qi)]->PollTillCompletion(&wc);
+        }
+    }
+
+    const bool do_native =
+        (std::strcmp(which_sys, "both") == 0 || std::strcmp(which_sys, "native") == 0);
+    const bool do_varuna =
+        (std::strcmp(which_sys, "both") == 0 || std::strcmp(which_sys, "varuna") == 0);
+
+    // 1. Multi-QP Native HERD (raw libibverbs RC WRITE)
+    if (do_native) {
+        std::atomic<int> ready{0};
+        std::atomic<bool> start_flag{false};
+        std::atomic<bool> stop_flag{false};
+        std::vector<uint64_t> thread_ops(static_cast<size_t>(num_qps), 0);
+        std::vector<std::vector<uint64_t>> thread_lats(static_cast<size_t>(num_qps));
+        std::vector<std::thread> workers;
+        workers.reserve(static_cast<size_t>(num_qps));
+
+        for (int qi = 0; qi < num_qps; qi++) {
+            workers.emplace_back([&, qi]() {
+                pin_thread_to_cpu(qi % 16);
+                NativeConn *nc = native_qps[static_cast<size_t>(qi)];
+                auto &lats = thread_lats[static_cast<size_t>(qi)];
+                lats.reserve(65536);
+
+                ready.fetch_add(1, std::memory_order_acq_rel);
+                while (!start_flag.load(std::memory_order_acquire)) {
+                }
+
+                uint64_t ops = 0;
+                uint64_t posted_ns[kBurst]{};
+                for (int s = 0; s < depth; s++) {
+                    posted_ns[s] = now_ns();
+                    post_native_request_at(nc, s, sample, static_cast<uint64_t>(s));
+                }
+                int inflight = depth;
+                ibv_wc wcs[kBurst]{};
+                while (inflight > 0) {
+                    int n = ibv_poll_cq(nc->cq, depth, wcs);
+                    if (n < 0) die("ibv_poll_cq scale native");
+                    if (n == 0) continue;
+                    const uint64_t done_ns = now_ns();
+                    const bool keep_posting = !stop_flag.load(std::memory_order_relaxed);
+                    for (int i = 0; i < n; i++) {
+                        if (wcs[i].status != IBV_WC_SUCCESS) die("native scale wc err");
+                        int s = static_cast<int>(wcs[i].wr_id);
+                        if ((ops & 15u) == 0 && lats.size() < 65536) {
+                            lats.push_back(done_ns - posted_ns[s]);
+                        }
+                        ops++;
+                        inflight--;
+                        if (keep_posting) {
+                            posted_ns[s] = now_ns();
+                            post_native_request_at(nc, s, sample, static_cast<uint64_t>(s));
+                            inflight++;
+                        }
+                    }
+                }
+                thread_ops[static_cast<size_t>(qi)] = ops;
+            });
+        }
+
+        while (ready.load(std::memory_order_acquire) < num_qps) {
+        }
+        const uint64_t t0 = now_ns();
+        start_flag.store(true, std::memory_order_release);
+        const uint64_t target_end = t0 + static_cast<uint64_t>(seconds * 1e9);
+        while (now_ns() < target_end) {
+            usleep(1000);
+        }
+        stop_flag.store(true, std::memory_order_release);
+        for (auto &w : workers) w.join();
+        const uint64_t elapsed_ns = now_ns() - t0;
+
+        uint64_t sum_ops = 0;
+        std::vector<uint64_t> all_lats;
+        for (int qi = 0; qi < num_qps; qi++) {
+            sum_ops += thread_ops[static_cast<size_t>(qi)];
+            const auto &tl = thread_lats[static_cast<size_t>(qi)];
+            all_lats.insert(all_lats.end(), tl.begin(), tl.end());
+        }
+        const double sec = static_cast<double>(elapsed_ns) / 1e9;
+        const double kops = static_cast<double>(sum_ops) / sec / 1e3;
+        const double mops = kops / 1e3;
+        std::printf(
+            "SCALE system=herd_native imm_shards=%u qps=%d depth=%d inflight=%d "
+            "mops=%.4f kops=%.2f p50_ns=%lu p99_ns=%lu\n",
+            server_shards, num_qps, depth, num_qps * depth, mops, kops,
+            static_cast<unsigned long>(percentile(all_lats, 50)),
+            static_cast<unsigned long>(percentile(all_lats, 99)));
+        std::fflush(stdout);
+    }
+
+    // 2. Multi-QP R-AID HERD (LogicalQueue WRITE_WITH_IMM -> server sharded imm_cq pool)
+    if (do_varuna) {
+        std::atomic<int> ready{0};
+        std::atomic<bool> start_flag{false};
+        std::atomic<bool> stop_flag{false};
+        std::vector<uint64_t> thread_ops(static_cast<size_t>(num_qps), 0);
+        std::vector<std::vector<uint64_t>> thread_lats(static_cast<size_t>(num_qps));
+        std::vector<std::thread> workers;
+        workers.reserve(static_cast<size_t>(num_qps));
+
+        for (int qi = 0; qi < num_qps; qi++) {
+            workers.emplace_back([&, qi]() {
+                pin_thread_to_cpu(qi % 16);
+                raid::core::LogicalQueue *rq = rqs[static_cast<size_t>(qi)].get();
+                void *qbuf = static_cast<uint8_t *>(h->raid_local_buf) +
+                             static_cast<size_t>(qi) * kBurst * 64;
+                const uint64_t rbase =
+                    h->remote_base_addr + static_cast<uint64_t>(qi) * sizeof(Remote);
+                auto &lats = thread_lats[static_cast<size_t>(qi)];
+                lats.reserve(65536);
+
+                ready.fetch_add(1, std::memory_order_acq_rel);
+                while (!start_flag.load(std::memory_order_acquire)) {
+                }
+
+                uint64_t ops = 0;
+                uint64_t posted_ns[kBurst]{};
+                for (int s = 0; s < depth; s++) {
+                    posted_ns[s] = now_ns();
+                    post_raid_request_at(rq, qbuf, rbase, s, sample, static_cast<uint64_t>(s + 1));
+                }
+                int inflight = depth;
+                ibv_wc wcs[kBurst]{};
+                while (inflight > 0) {
+                    int n = rq->PollSendCompletions(depth, wcs);
+                    if (n <= 0) continue;
+                    const uint64_t done_ns = now_ns();
+                    const bool keep_posting = !stop_flag.load(std::memory_order_relaxed);
+                    for (int i = 0; i < n; i++) {
+                        int s = static_cast<int>(wcs[i].wr_id) - 1;
+                        if (s >= 0 && s < depth && (ops & 15u) == 0 && lats.size() < 65536) {
+                            lats.push_back(done_ns - posted_ns[s]);
+                        }
+                        ops++;
+                        inflight--;
+                        if (keep_posting && s >= 0 && s < depth) {
+                            posted_ns[s] = now_ns();
+                            post_raid_request_at(rq, qbuf, rbase, s, sample,
+                                                 static_cast<uint64_t>(s + 1));
+                            inflight++;
+                        }
+                    }
+                }
+                thread_ops[static_cast<size_t>(qi)] = ops;
+            });
+        }
+
+        while (ready.load(std::memory_order_acquire) < num_qps) {
+        }
+        const uint64_t t0 = now_ns();
+        start_flag.store(true, std::memory_order_release);
+        const uint64_t target_end = t0 + static_cast<uint64_t>(seconds * 1e9);
+        while (now_ns() < target_end) {
+            usleep(1000);
+        }
+        stop_flag.store(true, std::memory_order_release);
+        for (auto &w : workers) w.join();
+        const uint64_t elapsed_ns = now_ns() - t0;
+
+        uint64_t sum_ops = 0;
+        std::vector<uint64_t> all_lats;
+        for (int qi = 0; qi < num_qps; qi++) {
+            sum_ops += thread_ops[static_cast<size_t>(qi)];
+            const auto &tl = thread_lats[static_cast<size_t>(qi)];
+            all_lats.insert(all_lats.end(), tl.begin(), tl.end());
+        }
+        const double sec = static_cast<double>(elapsed_ns) / 1e9;
+        const double kops = static_cast<double>(sum_ops) / sec / 1e3;
+        const double mops = kops / 1e3;
+        std::printf(
+            "SCALE system=herd_varuna imm_shards=%u qps=%d depth=%d inflight=%d "
+            "mops=%.4f kops=%.2f p50_ns=%lu p99_ns=%lu\n",
+            server_shards, num_qps, depth, num_qps * depth, mops, kops,
+            static_cast<unsigned long>(percentile(all_lats, 50)),
+            static_cast<unsigned long>(percentile(all_lats, 99)));
+        std::fflush(stdout);
+    }
+
+    for (auto &ec : extra_native) {
+        close_native_conn(&ec);
+    }
+    rqs.clear();
+    send_line(h->fd, "QUIT\n");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
     if (argc < 5) {
         std::fprintf(stderr,
-                     "usage: %s server|perf|correct|timeline <ip> <port> <ib_dev> "
+                     "usage: %s server|perf|scale|correct|timeline <ip> <port> <ib_dev> "
                      "[seconds|trials|record_ms fail_ms]\n",
                      argv[0]);
         return 1;
@@ -979,6 +1356,16 @@ int main(int argc, char **argv) {
         int depth = argc >= 7 ? std::atoi(argv[6]) : 1;
         if (seconds < 0.05) seconds = 0.05;
         run_perf(argv[2], port, argv[4], seconds, depth);
+        return 0;
+    }
+    if (std::strcmp(argv[1], "scale") == 0) {
+        double seconds = argc >= 6 ? std::atof(argv[5]) : 1.0;
+        int num_qps = argc >= 7 ? std::atoi(argv[6]) : 4;
+        int depth = argc >= 8 ? std::atoi(argv[7]) : 16;
+        const char *which_sys = argc >= 9 ? argv[8] : "both";
+        const char *backup_dev = argc >= 10 ? argv[9] : argv[4];
+        if (seconds < 0.1) seconds = 0.1;
+        run_scale(argv[2], port, argv[4], seconds, num_qps, depth, which_sys, backup_dev);
         return 0;
     }
     if (std::strcmp(argv[1], "correct") == 0) {

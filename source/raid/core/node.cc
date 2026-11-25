@@ -16,8 +16,18 @@ namespace core {
 namespace {
 
 constexpr QueueId kProbeQueueIdFlag = (1ull << 62);
-constexpr uint32_t kImmRecvBatchDepth = 448;
-constexpr uint32_t kImmRepostCoalesce = 32;
+constexpr uint32_t kImmRecvBatchDepth = 1920;
+constexpr uint32_t kImmRepostCoalesce = 64;
+
+uint32_t ResolveConfiguredImmShards(uint32_t cfg_val) {
+    if (const char* env = std::getenv("RAID_IMM_SHARDS")) {
+        const int parsed = std::atoi(env);
+        if (parsed >= 1 && parsed <= 16) {
+            return static_cast<uint32_t>(parsed);
+        }
+    }
+    return std::clamp<uint32_t>(cfg_val == 0 ? 1u : cfg_val, 1u, 16u);
+}
 
 uint64_t SteadyUs() {
     return static_cast<uint64_t>(
@@ -37,54 +47,180 @@ bool IsRdmaTier(TransportTier t) {
     return t == TransportTier::kRdmaRc || t == TransportTier::kRdmaDc;
 }
 
-void PinThreadToNicLocalNuma(const std::string& mlx_name, size_t nic_idx) {
-    std::ifstream f("/sys/class/infiniband/" + mlx_name + "/device/local_cpulist");
+std::vector<int> ParseCpuListFile(const std::string& path) {
+    std::vector<int> cpus;
+    std::ifstream f(path);
     std::string line;
     if (!f.is_open() || !std::getline(f, line) || line.empty()) {
-        return;
+        return cpus;
     }
-    std::vector<int> cpus;
     size_t pos = 0;
     while (pos < line.size()) {
         size_t comma = line.find(',', pos);
-        std::string part = line.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        std::string part =
+            line.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
         size_t dash = part.find('-');
         if (dash == std::string::npos) {
-            cpus.push_back(std::atoi(part.c_str()));
+            int c = std::atoi(part.c_str());
+            if (c >= 0 && c < CPU_SETSIZE) cpus.push_back(c);
         } else {
             int lo = std::atoi(part.substr(0, dash).c_str());
             int hi = std::atoi(part.substr(dash + 1).c_str());
-            for (int c = lo; c <= hi && c < CPU_SETSIZE; ++c) {
+            for (int c = std::max(0, lo); c <= hi && c < CPU_SETSIZE; ++c) {
                 cpus.push_back(c);
             }
         }
         if (comma == std::string::npos) break;
         pos = comma + 1;
     }
-    if (cpus.empty()) return;
+    return cpus;
+}
+
+int ReadCpuSysfsInt(int cpu, const char* leaf, int fallback) {
+    std::ifstream f("/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/topology/" + leaf);
+    int val = fallback;
+    if (f.is_open() && (f >> val)) {
+        return val;
+    }
+    return fallback;
+}
+
+void PinImmWorkerThread(const std::string& mlx_name,
+                        size_t nic_idx,
+                        uint32_t shard_idx,
+                        uint32_t shards_per_nic) {
+    const std::vector<int> local_cpus =
+        ParseCpuListFile("/sys/class/infiniband/" + mlx_name + "/device/local_cpulist");
+    std::vector<int> online_cpus = ParseCpuListFile("/sys/devices/system/cpu/online");
+    if (online_cpus.empty()) {
+        online_cpus = local_cpus;
+    }
+    if (online_cpus.empty()) {
+        return;
+    }
+
+    struct PhysCoreGroup {
+        int pkg = 0;
+        int core = 0;
+        bool is_nic_local = false;
+        std::vector<int> threads;
+    };
+    std::vector<PhysCoreGroup> groups;
+    for (int c : online_cpus) {
+        const int pkg = ReadCpuSysfsInt(c, "physical_package_id", 0);
+        const int core = ReadCpuSysfsInt(c, "core_id", c);
+        const bool is_local =
+            std::find(local_cpus.begin(), local_cpus.end(), c) != local_cpus.end();
+        auto it = std::find_if(groups.begin(), groups.end(), [&](const PhysCoreGroup& g) {
+            return g.pkg == pkg && g.core == core;
+        });
+        if (it == groups.end()) {
+            groups.push_back({pkg, core, is_local, {c}});
+        } else {
+            it->is_nic_local = it->is_nic_local || is_local;
+            it->threads.push_back(c);
+        }
+    }
+    for (auto& g : groups) {
+        std::sort(g.threads.begin(), g.threads.end());
+    }
+
+    const bool has_narrow_numa =
+        !local_cpus.empty() && local_cpus.size() < online_cpus.size();
+    const int anchor_pkg =
+        has_narrow_numa ? ReadCpuSysfsInt(local_cpus[0], "physical_package_id", 0) : 0;
+    const int anchor_cpu =
+        has_narrow_numa ? local_cpus[0] : groups[groups.size() / 2].threads[0];
+
+    std::sort(groups.begin(), groups.end(), [&](const PhysCoreGroup& a, const PhysCoreGroup& b) {
+        if (a.is_nic_local != b.is_nic_local) return a.is_nic_local > b.is_nic_local;
+        const bool a_same_pkg = (a.pkg == anchor_pkg);
+        const bool b_same_pkg = (b.pkg == anchor_pkg);
+        if (a_same_pkg != b_same_pkg) return a_same_pkg > b_same_pkg;
+        const bool a_fwd = (a.threads[0] >= anchor_cpu);
+        const bool b_fwd = (b.threads[0] >= anchor_cpu);
+        if (a_fwd != b_fwd) return a_fwd > b_fwd;
+        const int da = std::abs(a.threads[0] - anchor_cpu);
+        const int db = std::abs(b.threads[0] - anchor_cpu);
+        if (da != db) return da < db;
+        return a.threads[0] < b.threads[0];
+    });
+
+    const size_t slot = (nic_idx * static_cast<size_t>(shards_per_nic) + shard_idx) % groups.size();
     cpu_set_t set;
     CPU_ZERO(&set);
-    // Spread per-NIC IMM workers across distinct PCIe-local cores when available, while keeping
-    // the full PCIe-local CCX CPU set allowed if only 1-2 cores exist.
-    if (cpus.size() >= 2) {
-        const int primary = cpus[nic_idx % cpus.size()];
-        CPU_SET(primary, &set);
-        const int sibling = cpus[(nic_idx + cpus.size() / 2) % cpus.size()];
-        CPU_SET(sibling, &set);
-    } else {
-        for (int c : cpus) CPU_SET(c, &set);
-    }
+    CPU_SET(groups[slot].threads[0], &set);
     (void)pthread_setaffinity_np(pthread_self(), sizeof(set), &set);
 }
 
-ibv_cq* CreateSharedImmCq(ibv_context* ctx) {
-    for (int depth : {4096, 2048}) {
-        ibv_cq* cq = ibv_create_cq(ctx, depth, nullptr, nullptr, 0);
-        if (cq != nullptr) {
-            return cq;
+bool CreateShardedImmCq(ibv_context* ctx,
+                        uint32_t shard_idx,
+                        ibv_cq_ex** cq_ex_out,
+                        ibv_cq** cq_out) {
+    *cq_ex_out = nullptr;
+    *cq_out = nullptr;
+    if (ctx == nullptr) {
+        return false;
+    }
+    const uint32_t cvec =
+        ctx->num_comp_vectors > 0 ? (shard_idx % static_cast<uint32_t>(ctx->num_comp_vectors)) : 0u;
+    for (uint32_t depth : {8192u, 4096u, 2048u}) {
+        ibv_cq_init_attr_ex attr{};
+        attr.cqe = depth;
+        attr.comp_vector = cvec;
+        attr.wc_flags = IBV_WC_EX_WITH_IMM;
+        attr.comp_mask = IBV_CQ_INIT_ATTR_MASK_FLAGS;
+        attr.flags = IBV_CREATE_CQ_ATTR_SINGLE_THREADED;
+        ibv_cq_ex* cq_ex = ibv_create_cq_ex(ctx, &attr);
+        if (cq_ex != nullptr) {
+            *cq_ex_out = cq_ex;
+            *cq_out = ibv_cq_ex_to_cq(cq_ex);
+            return true;
         }
     }
-    return nullptr;
+    for (int depth : {8192, 4096, 2048}) {
+        ibv_cq* cq = ibv_create_cq(ctx, depth, nullptr, nullptr, static_cast<int>(cvec));
+        if (cq != nullptr) {
+            *cq_out = cq;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool CreateSingleThreadedSendCq(ibv_context* ctx,
+                                uint32_t depth,
+                                uint32_t comp_vec_hint,
+                                ibv_cq_ex** cq_ex_out,
+                                ibv_cq** cq_out) {
+    *cq_ex_out = nullptr;
+    *cq_out = nullptr;
+    if (ctx == nullptr) {
+        return false;
+    }
+    const uint32_t cvec =
+        ctx->num_comp_vectors > 0
+            ? (comp_vec_hint % static_cast<uint32_t>(ctx->num_comp_vectors))
+            : 0u;
+    ibv_cq_init_attr_ex attr{};
+    attr.cqe = depth;
+    attr.comp_vector = cvec;
+    attr.wc_flags = 0;  // Zero extra fields decoded on outbound send completions!
+    attr.comp_mask = IBV_CQ_INIT_ATTR_MASK_FLAGS;
+    attr.flags = IBV_CREATE_CQ_ATTR_SINGLE_THREADED;
+    ibv_cq_ex* cq_ex = ibv_create_cq_ex(ctx, &attr);
+    if (cq_ex != nullptr) {
+        *cq_ex_out = cq_ex;
+        *cq_out = ibv_cq_ex_to_cq(cq_ex);
+        return true;
+    }
+    ibv_cq* cq = ibv_create_cq(ctx, static_cast<int>(depth), nullptr, nullptr,
+                               static_cast<int>(cvec));
+    if (cq != nullptr) {
+        *cq_out = cq;
+        return true;
+    }
+    return false;
 }
 
 }  // namespace
@@ -105,9 +241,9 @@ Status Node::Create(const NodeConfig& cfg, std::unique_ptr<Node>* out) {
     std::unique_ptr<Node> node(new Node(cfg));
 
     // Open all configured local RDMA NICs via pure libibverbs (zero rdma_cm).
+    node->imm_shards_per_nic_ = ResolveConfiguredImmShards(node->config_.imm_cq_shards_per_nic);
     node->local_nics_.resize(node->config_.nics.size());
-    node->shared_imm_rcqs_.resize(node->config_.nics.size(), nullptr);
-    node->imm_poll_mus_.resize(node->config_.nics.size());
+    node->imm_shards_.resize(node->config_.nics.size());
     for (size_t i = 0; i < node->config_.nics.size(); ++i) {
         auto nic_cfg = node->config_.nics[i];
         nic_cfg.nic_id = static_cast<NicId>(i);
@@ -115,11 +251,17 @@ Status Node::Create(const NodeConfig& cfg, std::unique_ptr<Node>* out) {
         if (!st.ok()) {
             return st;
         }
-        node->imm_poll_mus_[i] = std::make_unique<std::mutex>();
-        node->shared_imm_rcqs_[i] = CreateSharedImmCq(node->local_nics_[i].ctx);
-        if (node->shared_imm_rcqs_[i] == nullptr) {
-            return Status::TransportError("Failed to create shared inbound IMM CQ on NIC " +
-                                          std::to_string(i));
+        node->imm_shards_[i].resize(node->imm_shards_per_nic_);
+        for (uint32_t s = 0; s < node->imm_shards_per_nic_; ++s) {
+            auto shard = std::make_unique<ImmCqShard>();
+            shard->nic_idx = i;
+            shard->shard_idx = s;
+            if (!CreateShardedImmCq(node->local_nics_[i].ctx, s, &shard->rcq_ex, &shard->rcq) ||
+                shard->rcq == nullptr) {
+                return Status::TransportError("Failed to create sharded inbound IMM CQ on NIC " +
+                                              std::to_string(i) + " shard " + std::to_string(s));
+            }
+            node->imm_shards_[i][s] = std::move(shard);
         }
     }
 
@@ -189,11 +331,25 @@ Status Node::Create(const NodeConfig& cfg, std::unique_ptr<Node>* out) {
     return Status::Ok();
 }
 
+uint32_t Node::SelectImmShard(size_t nic_idx, QueueId qid) noexcept {
+    if (imm_shards_per_nic_ <= 1 || IsProbeQueueId(qid)) {
+        return 0;
+    }
+    if (nic_idx < imm_shards_.size() && !imm_shards_[nic_idx].empty() &&
+        imm_shards_[nic_idx][0] != nullptr) {
+        return imm_shards_[nic_idx][0]->rr_seq.fetch_add(1, std::memory_order_relaxed) %
+               imm_shards_per_nic_;
+    }
+    return static_cast<uint32_t>((qid > 0 ? (qid - 1) : 0) % imm_shards_per_nic_);
+}
+
 uint64_t Node::RegisterImmRoute(const std::shared_ptr<LogicalQueue>& q,
                                 const std::shared_ptr<LogicalQueue::RcRouteInstance>& inst) {
     if (!q || !inst) {
         return 0;
     }
+    const size_t nic_idx = inst->path.local_nic >= 0 ? static_cast<size_t>(inst->path.local_nic) : 0;
+    const uint32_t shard_idx = inst->imm_shard;
     std::lock_guard<std::mutex> lock(imm_routes_mu_);
     for (size_t probe = 0; probe < kImmRouteSlotCap; ++probe) {
         const size_t idx = (next_imm_slot_hint_ + probe) & (kImmRouteSlotCap - 1);
@@ -205,11 +361,17 @@ uint64_t Node::RegisterImmRoute(const std::shared_ptr<LogicalQueue>& q,
             s.owner_q = q.get();
             s.inbound_log = q->inbound_log_.data();
             s.inbound_log_cap = static_cast<uint32_t>(q->inbound_log_.size());
+            s.pending_repost = 0;
             s.qp = inst->qp;
             s.fenced = &inst->fenced;
-            s.nic_idx = inst->path.local_nic >= 0 ? static_cast<size_t>(inst->path.local_nic) : 0;
-            s.pending_repost = 0;
+            s.nic_idx = static_cast<uint16_t>(nic_idx);
+            s.shard_idx = static_cast<uint16_t>(shard_idx);
             s.route_id.store(rid, std::memory_order_release);
+            if (nic_idx < imm_shards_.size() && shard_idx < imm_shards_[nic_idx].size() &&
+                imm_shards_[nic_idx][shard_idx] != nullptr) {
+                imm_shards_[nic_idx][shard_idx]->active_routes.fetch_add(1,
+                                                                         std::memory_order_acq_rel);
+            }
             return rid;
         }
     }
@@ -220,18 +382,24 @@ void Node::UnregisterImmRoute(uint64_t route_id) {
     if (route_id == 0) return;
     const size_t idx = static_cast<size_t>(route_id) & (kImmRouteSlotCap - 1);
     size_t nic_idx = 0;
+    uint32_t shard_idx = 0;
     {
         std::lock_guard<std::mutex> lock(imm_routes_mu_);
         if (imm_route_slots_[idx].route_id.load(std::memory_order_relaxed) != route_id) {
             return;
         }
         nic_idx = imm_route_slots_[idx].nic_idx;
+        shard_idx = imm_route_slots_[idx].shard_idx;
     }
-    while (DrainImmCqOnce(nic_idx) > 0) {
+    while (DrainImmShardOnce(nic_idx, shard_idx) > 0) {
     }
-    std::unique_lock<std::mutex> poll_lk;
-    if (nic_idx < imm_poll_mus_.size() && imm_poll_mus_[nic_idx] != nullptr) {
-        poll_lk = std::unique_lock<std::mutex>(*imm_poll_mus_[nic_idx]);
+    ImmCqShard* shard =
+        (nic_idx < imm_shards_.size() && shard_idx < imm_shards_[nic_idx].size())
+            ? imm_shards_[nic_idx][shard_idx].get()
+            : nullptr;
+    std::unique_lock<FastSpinLock> poll_lk;
+    if (shard != nullptr) {
+        poll_lk = std::unique_lock<FastSpinLock>(shard->poll_mu);
     }
     std::lock_guard<std::mutex> lock(imm_routes_mu_);
     auto& s = imm_route_slots_[idx];
@@ -240,19 +408,23 @@ void Node::UnregisterImmRoute(uint64_t route_id) {
         s.owner_q = nullptr;
         s.inbound_log = nullptr;
         s.inbound_log_cap = 0;
+        s.pending_repost = 0;
         s.qp = nullptr;
         s.fenced = nullptr;
-        s.pending_repost = 0;
+        if (shard != nullptr) {
+            shard->active_routes.fetch_sub(1, std::memory_order_acq_rel);
+        }
     }
 }
 
 void Node::DetachQueueFromImmRoutes(const LogicalQueue* q) {
     if (q == nullptr) return;
-    std::vector<std::unique_lock<std::mutex>> poll_lks;
-    poll_lks.reserve(imm_poll_mus_.size());
-    for (auto& m : imm_poll_mus_) {
-        if (m != nullptr) {
-            poll_lks.emplace_back(*m);
+    std::vector<std::unique_lock<FastSpinLock>> poll_lks;
+    for (auto& nic_shards : imm_shards_) {
+        for (auto& sh : nic_shards) {
+            if (sh != nullptr) {
+                poll_lks.emplace_back(sh->poll_mu);
+            }
         }
     }
     std::lock_guard<std::mutex> lock(imm_routes_mu_);
@@ -265,84 +437,152 @@ void Node::DetachQueueFromImmRoutes(const LogicalQueue* q) {
     }
 }
 
-int Node::DrainImmCqOnce(size_t nic_idx) {
-    if (nic_idx >= shared_imm_rcqs_.size() || shared_imm_rcqs_[nic_idx] == nullptr ||
-        nic_idx >= imm_poll_mus_.size() || imm_poll_mus_[nic_idx] == nullptr) {
+int Node::DrainImmShardOnce(size_t nic_idx, uint32_t shard_idx) {
+    if (nic_idx >= imm_shards_.size() || shard_idx >= imm_shards_[nic_idx].size() ||
+        imm_shards_[nic_idx][shard_idx] == nullptr ||
+        imm_shards_[nic_idx][shard_idx]->rcq == nullptr) {
         return 0;
     }
+    ImmCqShard& shard = *imm_shards_[nic_idx][shard_idx];
+    std::lock_guard<FastSpinLock> poll_lk(shard.poll_mu);
 
-    ibv_cq* rcq = shared_imm_rcqs_[nic_idx];
-    ibv_wc wcs[64];
+    struct RepostItem {
+        ibv_qp* qp;
+        uint32_t count;
+        uint64_t rid;
+    };
+    RepostItem reposts[64];
+    size_t n_reposts = 0;
 
-    std::lock_guard<std::mutex> poll_lk(*imm_poll_mus_[nic_idx]);
-    // Poll up to 64 CQEs per cycle using the flat `imm_route_slots_` table (zero hash lookups,
-    // zero refcount RMWs) and coalesce RQ WR replenishment into batches of `kImmRepostCoalesce`
-    // (64 WRs per `ibv_post_recv` doorbell out of `kImmRecvBatchDepth = 896` pre-posted WRs).
-    const int n = ibv_poll_cq(rcq, 64, wcs);
-    if (n <= 0) {
-        return 0;
-    }
-
-    for (int i = 0; i < n; ++i) {
-        if (wcs[i].status != IBV_WC_SUCCESS) {
-            continue;
-        }
-        const uint64_t rid = wcs[i].wr_id;
+    auto record_imm_cqe = [&](uint64_t rid, bool has_imm, uint32_t raw_imm_be) {
         auto& s = imm_route_slots_[static_cast<size_t>(rid) & (kImmRouteSlotCap - 1)];
         if (s.route_id.load(std::memory_order_acquire) != rid) {
-            continue;
+            return;
         }
-        if ((wcs[i].wc_flags & IBV_WC_WITH_IMM) != 0 && s.inbound_log != nullptr) {
-            const uint32_t imm = ntohl(wcs[i].imm_data);
+        if (has_imm && s.inbound_log != nullptr) {
+            const uint32_t imm = ntohl(raw_imm_be);
             const uint16_t slot = UnpackImmSlot(imm);
             const uint16_t ts = UnpackImmTimestamp(imm);
             if (slot < s.inbound_log_cap) {
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+                static_assert(offsetof(CompletionLogSlot, time_stamp) == 0 &&
+                                  offsetof(CompletionLogSlot, finished) == 2,
+                              "CompletionLogSlot layout must pack (time_stamp, finished) in low u32");
+                const uint32_t packed =
+                    static_cast<uint32_t>(ts) | (static_cast<uint32_t>(1u) << 16);
+                __atomic_store_n(reinterpret_cast<uint32_t*>(&s.inbound_log[slot]), packed,
+                                 __ATOMIC_RELEASE);
+#else
                 s.inbound_log[slot].time_stamp = ts;
                 __atomic_store_n(&s.inbound_log[slot].finished, static_cast<uint16_t>(1),
                                  __ATOMIC_RELEASE);
+#endif
             }
         }
         if (s.qp != nullptr && s.fenced != nullptr &&
             !s.fenced->load(std::memory_order_relaxed)) {
             if (++s.pending_repost >= kImmRepostCoalesce) {
-                const uint32_t batch = s.pending_repost;
+                reposts[n_reposts++] = {s.qp, s.pending_repost, rid};
                 s.pending_repost = 0;
-                (void)PostImmRecvs(s.qp, batch, rid);
             }
         }
+    };
+
+    int n = 0;
+    if (shard.rcq_ex != nullptr) {
+        ibv_poll_cq_attr attr{};
+        const int err = ibv_start_poll(shard.rcq_ex, &attr);
+        if (err != 0) {
+            return 0;
+        }
+        do {
+            if (shard.rcq_ex->status == IBV_WC_SUCCESS) {
+                const bool has_imm =
+                    (ibv_wc_read_wc_flags(shard.rcq_ex) & IBV_WC_WITH_IMM) != 0;
+                const uint32_t imm_be = has_imm ? ibv_wc_read_imm_data(shard.rcq_ex) : 0u;
+                record_imm_cqe(shard.rcq_ex->wr_id, has_imm, imm_be);
+            }
+            ++n;
+        } while (n < 64 && ibv_next_poll(shard.rcq_ex) == 0);
+        ibv_end_poll(shard.rcq_ex);
+    } else {
+        ibv_wc wcs[64];
+        n = ibv_poll_cq(shard.rcq, 64, wcs);
+        if (n <= 0) {
+            return 0;
+        }
+        for (int i = 0; i < n; ++i) {
+            if (wcs[i].status != IBV_WC_SUCCESS) {
+                continue;
+            }
+            const bool has_imm = (wcs[i].wc_flags & IBV_WC_WITH_IMM) != 0;
+            record_imm_cqe(wcs[i].wr_id, has_imm, wcs[i].imm_data);
+        }
+    }
+
+    for (size_t r = 0; r < n_reposts; ++r) {
+        (void)PostImmRecvs(reposts[r].qp, reposts[r].count, reposts[r].rid);
     }
     return n;
 }
 
+int Node::DrainImmCqOnce(size_t nic_idx) {
+    if (nic_idx >= imm_shards_.size()) {
+        return 0;
+    }
+    int total = 0;
+    for (uint32_t s = 0; s < imm_shards_[nic_idx].size(); ++s) {
+        total += DrainImmShardOnce(nic_idx, s);
+    }
+    return total;
+}
+
 void Node::DrainAllImmCqs() {
-    for (size_t i = 0; i < shared_imm_rcqs_.size(); ++i) {
-        while (DrainImmCqOnce(i) > 0) {
+    for (size_t i = 0; i < imm_shards_.size(); ++i) {
+        for (uint32_t s = 0; s < imm_shards_[i].size(); ++s) {
+            while (DrainImmShardOnce(i, s) > 0) {
+            }
         }
     }
 }
 
-void Node::ImmCqWorkerLoop(size_t nic_idx) {
-    if (nic_idx >= shared_imm_rcqs_.size() || shared_imm_rcqs_[nic_idx] == nullptr) {
+void Node::ImmCqWorkerLoop(size_t nic_idx, uint32_t shard_idx) {
+    if (nic_idx >= imm_shards_.size() || shard_idx >= imm_shards_[nic_idx].size() ||
+        imm_shards_[nic_idx][shard_idx] == nullptr ||
+        imm_shards_[nic_idx][shard_idx]->rcq == nullptr) {
         return;
     }
-    if (nic_idx < local_nics_.size()) {
-        PinThreadToNicLocalNuma(local_nics_[nic_idx].config.mlx_name, nic_idx);
+    const bool should_pin =
+        config_.pin_imm_workers ||
+        (std::getenv("RAID_PIN_IMM") != nullptr && std::atoi(std::getenv("RAID_PIN_IMM")) == 1);
+    if (should_pin && nic_idx < local_nics_.size()) {
+        PinImmWorkerThread(local_nics_[nic_idx].config.mlx_name, nic_idx, shard_idx,
+                           imm_shards_per_nic_);
     }
-    uint32_t idle_spins = 0;
+    ImmCqShard& shard = *imm_shards_[nic_idx][shard_idx];
+    // Adaptive C0 spin window (~15 ms after last inbound CQE) followed by 25 us sleep:
+    // - Pure initiator nodes (0 inbound CQEs) immediately sleep -> 0% CPU, preserving full CPU Turbo Boost.
+    // - Active responder shards stay in L1/C0 across sub-15ms RPC inter-arrival gaps, while 1920-deep
+    //   per-QP RQ rings absorb >120 full depth=16 bursts on cold wakeup without any RNR NAKs.
+    constexpr uint32_t kActiveSpinIters = 2000000u;
+    uint32_t idle_spins = kActiveSpinIters;
     while (running_.load(std::memory_order_acquire)) {
-        if (DrainImmCqOnce(nic_idx) > 0) {
+        if (shard.active_routes.load(std::memory_order_acquire) == 0) {
+            idle_spins = kActiveSpinIters;
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
+            continue;
+        }
+        if (DrainImmShardOnce(nic_idx, shard_idx) > 0) {
             idle_spins = 0;
             continue;
         }
-        ++idle_spins;
-        if (idle_spins < 65536) {
+        if (idle_spins < kActiveSpinIters) {
+            ++idle_spins;
 #if defined(__x86_64__) || defined(_M_X64)
             __builtin_ia32_pause();
 #endif
-        } else if (idle_spins < 69632) {
-            std::this_thread::yield();
         } else {
-            std::this_thread::sleep_for(std::chrono::microseconds(10));
+            std::this_thread::sleep_for(std::chrono::microseconds(25));
         }
     }
 }
@@ -601,9 +841,11 @@ Status Node::Start() {
         }
     }
 
-    imm_workers_.reserve(local_nics_.size());
+    imm_workers_.reserve(local_nics_.size() * imm_shards_per_nic_);
     for (size_t i = 0; i < local_nics_.size(); ++i) {
-        imm_workers_.emplace_back(&Node::ImmCqWorkerLoop, this, i);
+        for (uint32_t s = 0; s < imm_shards_per_nic_; ++s) {
+            imm_workers_.emplace_back(&Node::ImmCqWorkerLoop, this, i, s);
+        }
     }
 
     reaper_stop_.store(false, std::memory_order_release);
@@ -703,14 +945,16 @@ void Node::Stop() {
             s.fenced = nullptr;
         }
     }
-    for (auto*& rcq : shared_imm_rcqs_) {
-        if (rcq != nullptr) {
-            ibv_destroy_cq(rcq);
-            rcq = nullptr;
+    for (auto& nic_shards : imm_shards_) {
+        for (auto& sh : nic_shards) {
+            if (sh != nullptr && sh->rcq != nullptr) {
+                ibv_destroy_cq(sh->rcq);
+                sh->rcq_ex = nullptr;
+                sh->rcq = nullptr;
+            }
         }
     }
-    shared_imm_rcqs_.clear();
-    imm_poll_mus_.clear();
+    imm_shards_.clear();
 
     {
         std::lock_guard<std::mutex> lock(mr_mu_);
@@ -1114,7 +1358,9 @@ Status Node::OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
             return Status::InvalidArgument("Invalid PathId in OpenRcBatchOnPath");
         }
         auto& ldev = local_nics_[path.local_nic];
-        ibv_cq* shared_rcq = shared_imm_rcqs_[path.local_nic];
+        const uint32_t imm_shard =
+            SelectImmShard(static_cast<size_t>(path.local_nic), queues[i]->queue_id());
+        ibv_cq* shared_rcq = imm_shards_[path.local_nic][imm_shard]->rcq;
         const auto& ldesc = local_descs[path.local_nic];
         const auto& rdesc = remote_descs[path.remote_nic];
 
@@ -1122,14 +1368,15 @@ Status Node::OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
         inst->owner_node = this;
         inst->path_epoch = new_epochs[i];
         inst->path = path;
-        inst->scq = ibv_create_cq(ldev.ctx, 512, nullptr, nullptr, 0);
-        if (inst->scq == nullptr || shared_rcq == nullptr) {
+        inst->imm_shard = static_cast<uint16_t>(imm_shard);
+        if (!CreateSingleThreadedSendCq(ldev.ctx, 512, imm_shard, &inst->scq_ex, &inst->scq) ||
+            inst->scq == nullptr || shared_rcq == nullptr) {
             return Status::TransportError("ibv_create_cq failed");
         }
 
         RcQpCreateAttrs cattrs{};
         cattrs.max_send_wr = 512;
-        cattrs.max_recv_wr = 512;
+        cattrs.max_recv_wr = 2048;
         Status st = CreateFullDuplexRcQp(ldev.pd, inst->scq, shared_rcq, cattrs, &inst->qp);
         if (!st.ok()) {
             return st;
@@ -1365,17 +1612,20 @@ void Node::HandleQpOpenReq(NodeId src_node, uint64_t corr_id, const QpOpenBatchR
         }
 
         auto& ldev = local_nics_[ent.dst_nic];
-        ibv_cq* shared_rcq = shared_imm_rcqs_[ent.dst_nic];
+        const uint32_t imm_shard =
+            SelectImmShard(static_cast<size_t>(ent.dst_nic), q->queue_id());
+        ibv_cq* shared_rcq = imm_shards_[ent.dst_nic][imm_shard]->rcq;
         auto inst = std::make_shared<LogicalQueue::RcRouteInstance>();
         inst->owner_node = this;
         inst->path_epoch = ent.path_epoch;
         inst->peer_rtr_ready = false;  // Unblocked ~100us later by kQpReadyAck!
         inst->path = {static_cast<int16_t>(ent.dst_nic), static_cast<int16_t>(ent.src_nic)};
-        inst->scq = ibv_create_cq(ldev.ctx, 512, nullptr, nullptr, 0);
+        inst->imm_shard = static_cast<uint16_t>(imm_shard);
+        (void)CreateSingleThreadedSendCq(ldev.ctx, 512, imm_shard, &inst->scq_ex, &inst->scq);
 
         RcQpCreateAttrs cattrs{};
         cattrs.max_send_wr = 512;
-        cattrs.max_recv_wr = 512;
+        cattrs.max_recv_wr = 2048;
         Status st = (inst->scq && shared_rcq)
                         ? CreateFullDuplexRcQp(ldev.pd, inst->scq, shared_rcq, cattrs, &inst->qp)
                         : Status::TransportError("cq alloc failed");

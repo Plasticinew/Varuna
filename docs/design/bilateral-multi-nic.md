@@ -664,18 +664,19 @@ public:
 
 在完成 `HERD`、`Motor TPC-C` 与 **`Mooncake Transfer Engine` (`RaidTransport`)** 三大真实系统接入与双机 5 轮硬件压测过程中，我们进一步沉淀了两项核心核心层优化与正确性不变量：
 
-1. **高并发单边流水线与零拷贝分层路径（`LogicalQueue` + `Node`）**
-   - **轻量同步与栈上描述符**：以用户态 TTAS `FastSpinLock` 替代 `RcRouteInstance::sq_mu` 与 `AsyncChainState::mu` 上的 `pthread_mutex_t`；将 `Status` 错误消息改为按需堆分配指针（`Status::Ok()` 零内存写、寄存器直接返回）；将 `PostSendChain` 的 `ibv_send_wr[32]` / `ibv_sge[32]` 移至调用栈 L1D 热区（`WrSlot` 紧凑至 `80 B`，ConnectX-5 SQ 压缩至 `512` 深、`max_send_sge = 1` 单 WQEBB）。
-   - **大小包分层备份与接收端 RQ 门铃聚合**：对 `<= 64 B`（`64 KiB` L2 常驻环）与 `65..1024 B`（`1 MiB` 环）写载荷执行无条件拷贝备份，保证任意单边写（如 `HERD` RPC）在 Pre-Failure 下无需调用方额外声明即可安全重放；对 `> 1 KiB` 大块传输（如 Mooncake 4–64 KiB KV Block）保持 **100% 零拷贝**。接收端 `ImmCqWorkerLoop` 绑定至网卡所属 PCIe 本地 NUMA 节点（Node 4），每积累 `32` 个 `WRITE_WITH_IMM` CQE 聚合敲响一次 `ibv_post_recv` 门铃。
-2. **Fence-and-Drain-Before-Replay 跨层切换正确性不变量**
-   - **竞态根因**：当主动端 `NicMonitor` 捕获本地主网口 `DOWN` 并瞬间将 `path_epoch_` 推进至 `kRdmaDc` 时，被动端可能尚未处理完共享 `imm_cq` 中属于旧世代 RC QP 的尾部 `WRITE_WITH_IMM` CQE；若主动端立即通过存活网卡 RDMA Read 被动端 `CompletionLog`（或被动端在退役旧路由时仅单批轮询 `64` 条 CQE 即清零 `route_id`），尾部已送达写操作会被误判为 Pre-Failure 重复重放。
-   - **不变量实现**：(a) 在 `RecoverAsyncChainsLocked` 读取远端 `CompletionLog` 之前，凡存在未决异步链（`head_seq < tail_seq`），强制调用同步带外控制帧 `Node::FenceRemoteQueueEpoch(peer_id, queue_id, failed_epoch)`；(b) 对端在 `FenceLocalQueueEpoch`、`UnregisterImmRoute` 与 `~RcRouteInstance` 中先将旧 RC QP 置入 `IBV_QPS_ERR`，随后循环排空共享 `imm_cq` 直至 `DrainImmCqOnce(...) == 0` 后再退役路由映射，严格保证「先围栏、再排空全部已到达 `WRITE_WITH_IMM` 见证、最后读取日志决定重放」。
+1. **高并发单边流水线、分片 `imm_cq` 与零拷贝扩展 Verbs 路径（`LogicalQueue` + `Node`）**
+   - **轻量同步、单线程扩展 Verbs CQ (`ibv_cq_ex`) 与栈上描述符**：以用户态 TTAS `FastSpinLock` 替代 `RcRouteInstance::sq_mu`、`AsyncChainState::mu` 与 `ImmCqShard::poll_mu` 上的 `pthread_mutex_t`；出入向 CQ 统一使用纯标准 `libibverbs` 的 `ibv_create_cq_ex` + `IBV_CREATE_CQ_ATTR_SINGLE_THREADED`（入向仅开启 `IBV_WC_EX_WITH_IMM`、出向 `wc_flags = 0`），通过 `ibv_start_poll / ibv_next_poll / ibv_end_poll` 原位读取硬件 CQE，彻底消除 `libmlx5` 内部 CQ 自旋锁与每次 `64 B` `ibv_wc` 结构体清零/拷贝开销；`PostSendChain` 栈上快速通道收紧至 `16` 条 WR（`< 4 KiB` 栈帧，规避编译器 `-fstack-clash-protection` 栈页探测指令）。
+   - **接收端每网卡 `K` 分片 `imm_cq` 池（`ImmCqShard[nic][0..K-1]`）**：将原本每卡单一共享 `imm_cq` + 单工作线程重构为默认 `K = 4`（`NodeConfig::imm_cq_shards_per_nic`，支持 `RAID_IMM_SHARDS=1..16` 运行时消融）条独立 `8,192` 深 `ibv_cq_ex` 与独立工作线程，通过每网卡独立原子轮转计数器（`rr_seq`）均匀分配队列，彻底避免多卡轮转下的步长混叠；`ImmRouteSlot` 严格按 `alignas(64)`（`sizeof == 64`）独占缓存行以根除跨核 `pending_repost` 伪共享，并以单条 32 位原子 Release 存储一次性写入 `(time_stamp, finished=1)`；每条 RC QP 接收环加深至 `2,048`（预投递 `1,920` 条 0-SGE WR，每 `64` 条聚合敲一次 `ibv_post_recv` 门铃，`min_rnr_timer = 1`），配合 `~15 ms` 自适应 `C0` 自旋窗口（纯发起端或空闲节点自动休眠保持 **0% CPU**）。
+   - **大小包分层备份**：对 `<= 64 B`（`64 KiB` L2 常驻环）与 `65..1024 B`（`1 MiB` 环）写载荷执行无条件拷贝备份，保证任意单边写（如 `HERD` RPC）在 Pre-Failure 下无需调用方额外声明即可安全重放；对 `> 1 KiB` 大块传输（如 Mooncake 4–64 KiB KV Block）保持 **100% 零拷贝**。
+2. **分片感知 Fence-and-Drain-Before-Replay 跨层切换正确性不变量**
+   - **竞态根因**：当主动端 `NicMonitor` 捕获本地主网口 `DOWN` 并瞬间将 `path_epoch_` 推进至 `kRdmaDc` 时，被动端可能尚未处理完对应 `ImmCqShard` 中属于旧世代 RC QP 的尾部 `WRITE_WITH_IMM` CQE；若主动端立即通过存活网卡 RDMA Read 被动端 `CompletionLog`，尾部已送达写操作会被误判为 Pre-Failure 重复重放。
+   - **不变量实现**：(a) 在 `RecoverAsyncChainsLocked` 读取远端 `CompletionLog` 之前，凡存在未决异步链（`head_seq < tail_seq`），强制调用同步带外控制帧 `Node::FenceRemoteQueueEpoch(peer_id, queue_id, failed_epoch)`；(b) 对端在 `FenceLocalQueueEpoch`、`UnregisterImmRoute` 与 `~RcRouteInstance` 中先将旧 RC QP 置入 `IBV_QPS_ERR`，随后针对该路由所属 `(nic_idx, shard_idx)` 循环执行 `while (DrainImmShardOnce(nic_idx, shard_idx) > 0) {}` 直至彻底排空再退役路由槽位，严格保证「先围栏、再按分片排空全部已到达 `WRITE_WITH_IMM` 见证、最后读取日志决定重放」。
 
 #### 三大上层系统双机 5 轮实测汇总（`10.10.1.0/24` ConnectX-5 RoCEv2）
 
 | 上层系统与评测集 | 稳态吞吐 / 延迟（R-AID vs. 原生基线） | 物理断卡故障注入恢复表现（5 轮中位数） | 精确一次语义与数据一致性 |
 | :--- | :--- | :--- | :--- |
-| **`HERD` RPC**<br>(`tests/herd_rpc/perf/`) | `depth=1`: **243.5 kops** vs `247.0 kops` (**98.6%**, `+69 ns`)<br>`depth=4`: **981.0 kops** (**97.6%**)；`depth=16`: **1.96 Mops** (**85.4%**) | **2.74 ms** 恢复稳态（对比 `rc_rebuild` `8.02 ms` **快 2.9×**） | **3,200 / 3,200 (100%)** 恰好一次（0 重复、0 丢失） |
+| **`HERD` RPC & 多队列分片扩展**<br>(`tests/herd_rpc/perf/`) | 单 QP `depth=1`: **243.0 kops** (**98.7%**, `+61 ns`)；`depth=16`: **1.97 Mops** (**87.7%**)<br>16 QP (`256` 在途): **15.83–16.16 Mops** (**25 GbE 线速的 82.1%–83.8%**，较 `K=1` 提升 **380×**，P99 `20.6 µs`) | **2.73 ms** 恢复稳态（对比 `rc_rebuild` `5.12 ms` **快 1.9×**） | **3,200 / 3,200 (100%)** 恰好一次（0 重复、0 丢失） |
 | **`Motor` 分布式事务 (TPC-C)**<br>(`tests/eval/results/multi/`) | 16 线程快路径：**32.69 ktps** vs `35.45 ktps` (**92.8%**, P50 `+15.7 µs`)<br>16 线程二阶段 CAS：**24.34 ktps** | 故障探测 **4.9–5.3 ms**（较传统 `1.62 s` **快 ~305×**）<br>切口后恢复 **265.8 µs**（快路径）/ **308.7 µs**（二阶段 CAS，较阻塞重建 **快 >6,100×**） | 快路径与二阶段 CAS 均 **5 / 5 (100%) `TPCC_CHECK pass=1`**（`0` 误判；Blind 出现库损坏与重复写，Native 3/3 挂死） |
 | **`Mooncake Transfer Engine`**<br>(`tests/mooncake/`, `-DUSE_RAID=ON`) | 4 KiB×64 批写：**22.84 Gbps** vs `22.46 Gbps` (**101.7%**, P99 更优)<br>16/64 KiB×64 读写：**23.12–23.14 Gbps** (**99.98%–100.00% 线速**) | 持续 KV 流跨 `ens1f0` 断链最大批停顿 **9.18 ms**（对比原生双卡 Mooncake `4,963.4 ms` **快 541×**，全程 `0` 失败批次） | 全量 KV 块 **0 损坏**（精准跳过 `56` 个 Post-Failure Slice）；`submitTransferWithNotify` **320 / 320 (100%)** 送达（原生静默丢失 **68.4%**） |
 

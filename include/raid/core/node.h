@@ -71,6 +71,8 @@ struct NodeConfig {
     bool enable_recovery_telemetry = false;  // Emit EVENT / RECOVERY_STAT lines for eval parsers.
     uint8_t rc_ack_timeout = 14;  // 4.096 us << 14 ≈ 67 ms (fast fallback for silent blackholes).
     uint32_t nic_poll_ms = 10;    // Fast local NIC state poll + ibv_async_event + Netlink.
+    uint32_t imm_cq_shards_per_nic = 4;  // Sharded inbound WRITE_WITH_IMM CQs & workers per NIC (env: RAID_IMM_SHARDS).
+    bool pin_imm_workers = false;        // Optional explicit sysfs CPU pinning (env: RAID_PIN_IMM=1).
     std::shared_ptr<ServerRegionTable> external_tcp_regions;  // Optional shared region table.
 };
 
@@ -200,11 +202,18 @@ private:
     friend class PeerSession;
 
     struct RcRouteInstance {
+        struct MinimalWc {
+            uint64_t wr_id;
+            ibv_wc_status status;
+        };
+
         Node* owner_node = nullptr;
         uint64_t route_id = 0;
         uint64_t path_epoch = 0;
         PathId path;
+        uint16_t imm_shard = 0;
         ibv_qp* qp = nullptr;
+        ibv_cq_ex* scq_ex = nullptr;
         ibv_cq* scq = nullptr;
         FastSpinLock sq_mu;  // Serializes post_send + send CQ harvest on this RC QP.
         std::atomic<uint32_t> sq_inflight{0};
@@ -215,6 +224,40 @@ private:
         bool peer_rtr_ready = true;
 
         ~RcRouteInstance();
+
+        // Ultra-fast single-threaded extended CQ poll (`ibv_cq_ex` with `wc_flags = 0`, skipping
+        // libmlx5 internal spinlocks and 64B `ibv_wc` copies), with seamless `ibv_poll_cq` fallback.
+        int PollSendMinimal(int max_entries, MinimalWc* out) noexcept {
+            if (scq_ex != nullptr) {
+                ibv_poll_cq_attr attr{};
+                const int err = ibv_start_poll(scq_ex, &attr);
+                if (err == ENOENT) {
+                    return 0;
+                }
+                if (err != 0) {
+                    return -1;
+                }
+                int n = 0;
+                do {
+                    out[n].wr_id = scq_ex->wr_id;
+                    out[n].status = scq_ex->status;
+                    ++n;
+                } while (n < max_entries && ibv_next_poll(scq_ex) == 0);
+                ibv_end_poll(scq_ex);
+                return n;
+            }
+            if (scq == nullptr) {
+                return 0;
+            }
+            ibv_wc wcs[32];
+            const int cap = max_entries < 32 ? max_entries : 32;
+            const int n = ibv_poll_cq(scq, cap, wcs);
+            for (int i = 0; i < n; ++i) {
+                out[i].wr_id = wcs[i].wr_id;
+                out[i].status = wcs[i].status;
+            }
+            return n;
+        }
 
         void EnsureHwFenced() {
             if (!hw_fenced.exchange(true, std::memory_order_acq_rel) && qp != nullptr) {
@@ -379,6 +422,7 @@ public:
 
     NodeId node_id() const { return config_.node_id; }
     size_t LocalNicCount() const { return local_nics_.size(); }
+    uint32_t ImmCqShardsPerNic() const { return imm_shards_per_nic_; }
     bool DcBridgeActive() const { return dc_plugin_ != nullptr; }
     std::vector<uint16_t> ControlBoundPorts() const;
     void UseEphemeralControlPorts();
@@ -448,26 +492,41 @@ private:
 
     static constexpr size_t kImmRouteSlotCap = 4096;  // power of 2
 
-    struct ImmRouteSlot {
+    struct alignas(64) ImmRouteSlot {
         std::atomic<uint64_t> route_id{0};
         const LogicalQueue* owner_q = nullptr;
         CompletionLogSlot* inbound_log = nullptr;
         uint32_t inbound_log_cap = 0;
+        uint32_t pending_repost = 0;
         ibv_qp* qp = nullptr;
         std::atomic<bool>* fenced = nullptr;
+        uint16_t nic_idx = 0;
+        uint16_t shard_idx = 0;
+        uint32_t pad_ = 0;
+    };
+    static_assert(sizeof(ImmRouteSlot) == 64, "ImmRouteSlot must occupy exactly one 64B cache line");
+
+    struct alignas(64) ImmCqShard {
         size_t nic_idx = 0;
-        uint32_t pending_repost = 0;
+        uint32_t shard_idx = 0;
+        ibv_cq_ex* rcq_ex = nullptr;
+        ibv_cq* rcq = nullptr;
+        FastSpinLock poll_mu;
+        std::atomic<uint32_t> active_routes{0};
+        std::atomic<uint32_t> rr_seq{0};
     };
 
     explicit Node(NodeConfig cfg);
 
+    uint32_t SelectImmShard(size_t nic_idx, QueueId qid) noexcept;
     uint64_t RegisterImmRoute(const std::shared_ptr<LogicalQueue>& q,
                               const std::shared_ptr<LogicalQueue::RcRouteInstance>& inst);
     void UnregisterImmRoute(uint64_t route_id);
     void DetachQueueFromImmRoutes(const LogicalQueue* q);
+    int DrainImmShardOnce(size_t nic_idx, uint32_t shard_idx);
     int DrainImmCqOnce(size_t nic_idx);
     void DrainAllImmCqs();
-    void ImmCqWorkerLoop(size_t nic_idx);
+    void ImmCqWorkerLoop(size_t nic_idx, uint32_t shard_idx);
 
     bool ShouldUseDcBridge(size_t affected_queues) const;
     void SyncPeerDcPaths(const std::shared_ptr<PeerSession>& peer);
@@ -532,11 +591,12 @@ private:
     std::vector<LocalDeviceHandle> local_nics_;
     std::shared_ptr<DcBridgePlugin> dc_plugin_;
 
-    // Per-NIC shared inbound IMM receive CQ + 1 worker thread per NIC.
-    // Flat pre-allocated `imm_route_slots_` enables lock-free O(1) CQE demux in `DrainImmCqOnce`
-    // without mutexes, hash lookups, or `weak_ptr::lock()` atomic refcount RMWs on the hot path.
-    std::vector<ibv_cq*> shared_imm_rcqs_;
-    std::vector<std::unique_ptr<std::mutex>> imm_poll_mus_;
+    // Per-NIC sharded inbound IMM receive CQs (`queue_id -> shard_idx` across `imm_shards_per_nic_`
+    // shards) + dedicated NUMA/physical-core-disjoint worker threads.
+    // Cache-line-aligned `ImmRouteSlot` + single-threaded `ibv_cq_ex` enable lock-free/zero-copy
+    // CQE demux across multiple cores without shared CQ spinlock contention or false sharing.
+    uint32_t imm_shards_per_nic_ = 4;
+    std::vector<std::vector<std::unique_ptr<ImmCqShard>>> imm_shards_;
     std::vector<std::thread> imm_workers_;
     mutable std::mutex imm_routes_mu_;
     uint64_t next_imm_gen_ = 1;

@@ -93,7 +93,7 @@ LogicalQueue::RcRouteInstance::~RcRouteInstance() {
         EnsureHwFenced();
     }
     if (owner_node != nullptr && path.local_nic >= 0) {
-        while (owner_node->DrainImmCqOnce(static_cast<size_t>(path.local_nic)) > 0) {
+        while (owner_node->DrainImmShardOnce(static_cast<size_t>(path.local_nic), imm_shard) > 0) {
         }
     }
     if (owner_node != nullptr && route_id != 0) {
@@ -105,6 +105,7 @@ LogicalQueue::RcRouteInstance::~RcRouteInstance() {
         qp = nullptr;
     }
     if (scq != nullptr) {
+        scq_ex = nullptr;
         ibv_destroy_cq(scq);
         scq = nullptr;
     }
@@ -825,9 +826,9 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
 
         uint64_t deadline = 0;
         uint32_t spin = 0;
-        ibv_wc wc{};
+        RcRouteInstance::MinimalWc wc{};
         while (true) {
-            int n = ibv_poll_cq(route->scq, 1, &wc);
+            int n = route->PollSendMinimal(1, &wc);
             if (n > 0) {
                 if (wc.status == IBV_WC_SUCCESS) {
                     return Status::Ok();
@@ -1462,9 +1463,9 @@ Status LogicalQueue::ReadRemoteCompletionLog(std::vector<CompletionLogSlot>* out
                 ibv_send_wr* bad = nullptr;
                 if (!rc_inst->fenced.load() && ibv_post_send(rc_inst->qp, &wr, &bad) == 0) {
                     const uint64_t deadline = SteadyUs() + 2000000ull;
-                    ibv_wc wc{};
+                    RcRouteInstance::MinimalWc wc{};
                     while (SteadyUs() < deadline) {
-                        int n = ibv_poll_cq(rc_inst->scq, 1, &wc);
+                        int n = rc_inst->PollSendMinimal(1, &wc);
                         if (n > 0) {
                             rdma_ok = (wc.status == IBV_WC_SUCCESS);
                             break;
@@ -1581,9 +1582,9 @@ Status LogicalQueue::WriteRemoteCompletionSlot(uint16_t slot, uint16_t ts, uint6
                 const uint64_t deadline =
                     SteadyUs() +
                     static_cast<uint64_t>(node_->config_.health.op_timeout_ms) * 1000ull;
-                ibv_wc wc{};
+                RcRouteInstance::MinimalWc wc{};
                 while (SteadyUs() < deadline) {
-                    int n = ibv_poll_cq(rc_inst->scq, 1, &wc);
+                    int n = rc_inst->PollSendMinimal(1, &wc);
                     if (n > 0) {
                         return (wc.status == IBV_WC_SUCCESS)
                                    ? Status::Ok()
@@ -2096,9 +2097,9 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
         old_rc->EnsureHwFenced();
         if (old_rc->scq != nullptr) {
             std::lock_guard<FastSpinLock> sq_lk(old_rc->sq_mu);
-            ibv_wc drain_wcs[32];
+            RcRouteInstance::MinimalWc drain_wcs[32];
             while (true) {
-                const int n = ibv_poll_cq(old_rc->scq, 32, drain_wcs);
+                const int n = old_rc->PollSendMinimal(32, drain_wcs);
                 if (n <= 0) {
                     break;
                 }
@@ -2435,11 +2436,11 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                         faulted = true;
                         break;
                     }
-                    ibv_wc wcs[16];
+                    RcRouteInstance::MinimalWc wcs[16];
                     int n = 0;
                     {
                         std::lock_guard<FastSpinLock> sq_lk(st->posted_rc->sq_mu);
-                        n = ibv_poll_cq(st->posted_rc->scq, 16, wcs);
+                        n = st->posted_rc->PollSendMinimal(16, wcs);
                     }
                     if (n < 0) {
                         faulted = true;
@@ -2483,6 +2484,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
     RcRouteInstance* rc = nullptr;
     std::shared_ptr<RcRouteInstance> rc_hold;
     uint64_t ep = path_epoch_.load(std::memory_order_acquire);
+    bool rc_un_fenced = false;
 
     if (pol != TransportPolicy::kForceTcp && st->posted_rc &&
         ep == st->posted_epoch &&
@@ -2491,6 +2493,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
         tier = TransportTier::kRdmaRc;
         path = st->posted_rc->path;
         rc = st->posted_rc.get();
+        rc_un_fenced = true;
     } else {
         std::lock_guard<std::mutex> rlk(route_mu_);
         tier = (pol == TransportPolicy::kForceTcp) ? TransportTier::kTcp : active_tier_.load();
@@ -2498,18 +2501,20 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
         rc_hold = active_rc_;
         rc = rc_hold.get();
         ep = path_epoch_.load(std::memory_order_relaxed);
+        rc_un_fenced = (rc != nullptr && !rc->fenced.load(std::memory_order_acquire));
     }
 
     // Emit RECOVERY_STAT once if a bilateral failover happened while this queue happened to be idle!
-    const uint64_t cur_failovers = stat_failovers_.load(std::memory_order_acquire);
-    if (recovery_telemetry_.load(std::memory_order_relaxed) &&
-        cur_failovers > st->last_failover_count) {
-        st->last_failover_count = cur_failovers;
-        std::printf(
-            "RECOVERY_STAT mode=%s correct=0 incorrect=0 reads=0 drained=0 wall_ns=%lu fail=0\n",
-            blind_retransmit_.load() ? "FULL" : "SELECTIVE",
-            static_cast<unsigned long>(RealtimeWallNs()));
-        std::fflush(stdout);
+    if (recovery_telemetry_.load(std::memory_order_relaxed)) {
+        const uint64_t cur_failovers = stat_failovers_.load(std::memory_order_acquire);
+        if (cur_failovers > st->last_failover_count) {
+            st->last_failover_count = cur_failovers;
+            std::printf(
+                "RECOVERY_STAT mode=%s correct=0 incorrect=0 reads=0 drained=0 wall_ns=%lu fail=0\n",
+                blind_retransmit_.load() ? "FULL" : "SELECTIVE",
+                static_cast<unsigned long>(RealtimeWallNs()));
+            std::fflush(stdout);
+        }
     }
 
     // 2.5. If the chain begins with 1+ two-phase CAS WRs followed by pure fast-path WRs
@@ -2560,12 +2565,12 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             rc_hold = active_rc_;
             rc = rc_hold.get();
             ep = path_epoch_.load(std::memory_order_relaxed);
+            rc_un_fenced = (rc != nullptr && !rc->fenced.load(std::memory_order_acquire));
         }
     }
 
     // 3. FAST PATH: Steady-State Zero-Allocation Chained Doorbell on `RDMA_RC`!
-    if (sync_prefix_len == 0 && tier == TransportTier::kRdmaRc && rc != nullptr &&
-        !rc->fenced.load(std::memory_order_acquire)) {
+    if (sync_prefix_len == 0 && tier == TransportTier::kRdmaRc && rc != nullptr && rc_un_fenced) {
         if (st->posted_rc.get() != rc) {
             if (st->posted_rc) {
                 if (st->holding_sq_inflight) {
@@ -2605,7 +2610,9 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             (onesided_witness_.load(std::memory_order_relaxed) ||
              (AdaptiveWitnessEnabled() && (st->rc_inflight_spans >= 4 || chain_len >= 4)));
 
-        static constexpr size_t kStackWrCap = 32;
+        // Keep stack descriptor arrays well under 4 KiB (`16 * 128B + 16 * 16B = 2,304 B`) so GCC's
+        // `-fstack-clash-protection` never emits stack-page probe instructions on the hot path!
+        static constexpr size_t kStackWrCap = 16;
         ibv_send_wr stack_wrs[kStackWrCap];
         ibv_sge stack_sges[kStackWrCap];
         std::unique_ptr<ibv_send_wr[]> heap_wrs;
@@ -2802,11 +2809,11 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             bool cqe_err = false;
             while (post_rc == ENOMEM && !cqe_err && !rc->fenced.load(std::memory_order_acquire) &&
                    SteadyUs() < bp_deadline) {
-                ibv_wc wcs[16];
+                RcRouteInstance::MinimalWc wcs[16];
                 int n = 0;
                 {
                     std::lock_guard<FastSpinLock> sq_lk(rc->sq_mu);
-                    n = ibv_poll_cq(rc->scq, 16, wcs);
+                    n = rc->PollSendMinimal(16, wcs);
                 }
                 if (n < 0) {
                     cqe_err = true;
@@ -2977,12 +2984,12 @@ int LogicalQueue::PollSendCompletions(int max_entries, ibv_wc* wc_out) {
     }
 
     while (st->posted_rc && st->rc_inflight_spans > 0) {
-        ibv_wc raw_wcs[32];
+        RcRouteInstance::MinimalWc raw_wcs[32];
         const int poll_cap = std::min<int>(32, std::max<int>(16, max_entries));
         int n = 0;
         {
             std::lock_guard<FastSpinLock> sq_lk(st->posted_rc->sq_mu);
-            n = ibv_poll_cq(st->posted_rc->scq, poll_cap, raw_wcs);
+            n = st->posted_rc->PollSendMinimal(poll_cap, raw_wcs);
         }
         if (n == 0) {
             return 0;
@@ -3087,11 +3094,11 @@ Status LogicalQueue::PollTillCompletion(ibv_wc* wc_out) {
             break;
         }
 
-        ibv_wc raw_wc{};
+        RcRouteInstance::MinimalWc raw_wc{};
         int n = 0;
         {
             std::lock_guard<FastSpinLock> sq_lk(st->posted_rc->sq_mu);
-            n = ibv_poll_cq(st->posted_rc->scq, 1, &raw_wc);
+            n = st->posted_rc->PollSendMinimal(1, &raw_wc);
         }
         if (n == 0) {
             continue;
@@ -3145,8 +3152,8 @@ void LogicalQueue::InjectRcErrorForTest() {
         cur->hw_fenced.store(true, std::memory_order_release);
         (void)FenceQpToError(cur->qp);
         if (cur->scq != nullptr) {
-            ibv_wc discard[32];
-            while (ibv_poll_cq(cur->scq, 32, discard) > 0) {
+            RcRouteInstance::MinimalWc discard[32];
+            while (cur->PollSendMinimal(32, discard) > 0) {
             }
         }
         // Enqueue a 0-SGE signaled WR onto the now-`IBV_QPS_ERR` QP so hardware immediately

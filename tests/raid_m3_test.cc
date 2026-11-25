@@ -205,6 +205,132 @@ void TestDcBridgeConfigAndGracefulFallback() {
     std::cout << "[PASS] TestDcBridgeConfigAndGracefulFallback" << std::endl;
 }
 
+void TestShardedImmCqMultiQueueAndFailover() {
+    // Verify K=4 sharded inbound `imm_cq` pool + single-threaded `ibv_cq_ex` + per-shard
+    // Fence-and-Drain-Before-Replay across 8 concurrent queues on local RDMA loopback (if present).
+    std::ifstream dev_check("/sys/class/infiniband/mlx5_2/ports/1/state");
+    std::string state_line;
+    if (!dev_check.is_open() || !std::getline(dev_check, state_line) ||
+        state_line.find("ACTIVE") == std::string::npos) {
+        std::cout << "[PASS] TestShardedImmCqMultiQueueAndFailover (skipped: mlx5_2 not ACTIVE)"
+                  << std::endl;
+        return;
+    }
+
+    auto make_nic = [](core::NicId id, const char* mlx, const char* eth, const char* ip) {
+        core::LocalNicConfig nic{};
+        nic.nic_id = id;
+        nic.rail_id = id;
+        nic.mlx_name = mlx;
+        nic.eth_name = eth;
+        nic.ip = ip;
+        nic.ctrl_port = 0;
+        nic.port_num = 1;
+        nic.require_ipv4_gid = true;
+        return nic;
+    };
+    core::TcpBindSpec loopback_bind{};
+    loopback_bind.nic_id = 0xFFFFu;
+    loopback_bind.ip = "127.0.0.1";
+    loopback_bind.port = 0;
+
+    core::NodeConfig c1{}, c2{};
+    c1.node_id = 301;
+    c1.imm_cq_shards_per_nic = 4;
+    c1.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+    c1.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+    c1.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+    c1.tcp_binds.push_back(loopback_bind);
+
+    c2.node_id = 302;
+    c2.imm_cq_shards_per_nic = 4;
+    c2.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+    c2.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+    c2.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+    c2.tcp_binds.push_back(loopback_bind);
+
+    std::unique_ptr<core::Node> n1, n2;
+    CHECK_OK(core::Node::Create(c1, &n1), "Node::Create(n1 sharded)");
+    CHECK_OK(core::Node::Create(c2, &n2), "Node::Create(n2 sharded)");
+    CHECK_TRUE(n1->ImmCqShardsPerNic() == 4 && n2->ImmCqShardsPerNic() == 4,
+               "ImmCqShardsPerNic == 4");
+
+    constexpr size_t kNumQueues = 8;
+    constexpr size_t kSlotsPerQueue = 16;
+    alignas(4096) uint64_t src_buf[kNumQueues * kSlotsPerQueue]{};
+    alignas(4096) uint64_t dst_buf[kNumQueues * kSlotsPerQueue]{};
+    MemRegion mr1{}, mr2{};
+    CHECK_OK(n1->RegisterMemory(src_buf, sizeof(src_buf), &mr1), "RegisterMemory(n1)");
+    CHECK_OK(n2->RegisterMemory(dst_buf, sizeof(dst_buf), &mr2), "RegisterMemory(n2)");
+    CHECK_OK(n2->Start(), "n2->Start()");
+    CHECK_OK(n1->Start(), "n1->Start()");
+
+    const auto ports2 = n2->ControlBoundPorts();
+    CHECK_TRUE(!ports2.empty() && ports2[0] != 0, "n2 ephemeral port");
+    core::NodeId peer_id = 0;
+    CHECK_OK(n1->ConnectPeer("127.0.0.1", ports2[0], &peer_id), "n1->ConnectPeer");
+
+    uint64_t remote_base = 0;
+    uint32_t remote_rkey0 = 0;
+    CHECK_TRUE(n1->GetPeerDefaultRegion(peer_id, &remote_base, &remote_rkey0),
+               "GetPeerDefaultRegion");
+
+    std::vector<std::shared_ptr<core::LogicalQueue>> qs;
+    CHECK_OK(n1->OpenQueueBatch(peer_id, kNumQueues, &qs), "OpenQueueBatch(8)");
+    CHECK_TRUE(qs.size() == kNumQueues, "Opened 8 queues across 4 IMM CQ shards");
+
+    // Blast concurrent depth=16 WRITE_WITH_IMM chains across all 8 queues + inject mid-flight fault!
+    std::vector<std::thread> workers;
+    for (size_t qi = 0; qi < kNumQueues; ++qi) {
+        workers.emplace_back([&, qi]() {
+            auto& q = qs[qi];
+            for (int round = 0; round < 24; ++round) {
+                for (size_t s = 0; s < kSlotsPerQueue; ++s) {
+                    const size_t idx = qi * kSlotsPerQueue + s;
+                    src_buf[idx] = 0xA5000000ULL + (qi << 16) + (round << 8) + s;
+                    ibv_sge sge{reinterpret_cast<uintptr_t>(&src_buf[idx]), sizeof(uint64_t), 0};
+                    ibv_send_wr wr{};
+                    wr.wr_id = s + 1;
+                    wr.sg_list = &sge;
+                    wr.num_sge = 1;
+                    wr.opcode = IBV_WR_RDMA_WRITE;
+                    wr.send_flags = IBV_SEND_SIGNALED;
+                    wr.wr.rdma.remote_addr = remote_base + idx * sizeof(uint64_t);
+                    ibv_send_wr* bad = nullptr;
+                    CHECK_OK(q->PostSendChain(&wr, &bad, static_cast<int64_t>(s + 1)),
+                             "Sharded PostSendChain");
+                    if (round == 12 && s == 7) {
+                        q->InjectRcErrorForTest();
+                    }
+                }
+                size_t done = 0;
+                ibv_wc wcs[kSlotsPerQueue]{};
+                const uint64_t deadline = SteadyUs() + 4000000ull;
+                while (done < kSlotsPerQueue && SteadyUs() < deadline) {
+                    int n = q->PollSendCompletions(static_cast<int>(kSlotsPerQueue - done), wcs);
+                    CHECK_TRUE(n >= 0, "PollSendCompletions >= 0");
+                    done += static_cast<size_t>(n);
+                }
+                CHECK_TRUE(done == kSlotsPerQueue, "All 16 in-flight ops completed across fault");
+            }
+        });
+    }
+    for (auto& th : workers) th.join();
+
+    for (size_t qi = 0; qi < kNumQueues; ++qi) {
+        for (size_t s = 0; s < kSlotsPerQueue; ++s) {
+            const size_t idx = qi * kSlotsPerQueue + s;
+            const uint64_t expected = 0xA5000000ULL + (qi << 16) + (23ULL << 8) + s;
+            CHECK_TRUE(dst_buf[idx] == expected, "Target slot verified after sharded failover");
+        }
+    }
+
+    qs.clear();
+    n1->Stop();
+    n2->Stop();
+    std::cout << "[PASS] TestShardedImmCqMultiQueueAndFailover" << std::endl;
+}
+
 // ==================== Hardware Test 1: Unified SDK Full Lifecycle ====================
 
 struct SdkArena {
@@ -860,6 +986,7 @@ int main(int argc, char** argv) {
     if (mode == "unit") {
         TestUnifiedBilateralEngineP2P();
         TestDcBridgeConfigAndGracefulFallback();
+        TestShardedImmCqMultiQueueAndFailover();
         std::cout << "ALL M3 UNIT TESTS PASSED!" << std::endl;
         return 0;
     }

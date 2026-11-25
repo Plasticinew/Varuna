@@ -647,6 +647,91 @@ def fig_herd_perf():
     finish(fig, "fig-herd-perf")
 
 
+def fig_herd_imm_scale():
+    path = HERD / "herd_imm_scale_trials.csv"
+    if not path.is_file():
+        note("missing herd_imm_scale_trials.csv")
+        return
+    rows = read_csv(path)
+    qps_vals = sorted({int(r["qps"]) for r in rows})
+    qps_labels = [f"{q}\n({q * 16})" for q in qps_vals]
+
+    series_cfg = [
+        ("herd_native", "Native RC", NATIVE, "o", "-"),
+        ("raid_k4", "R-AID (K=4, default)", RAID, "s", "-"),
+        ("raid_k2", "R-AID (K=2)", BLIND, "^", "-"),
+        ("raid_k1", "R-AID (K=1 shared CQ)", RC_BLK, "D", "--"),
+    ]
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.65), gridspec_kw={"width_ratios": [1.25, 1.0]})
+    all_tp = []
+    for sys_key, label, color, marker, ls in series_cfg:
+        tp_groups = []
+        for q in qps_vals:
+            mops_v = trials(rows, "mops", system=sys_key, qps=q)
+            p99_v = trials(rows, "p99_us", system=sys_key, qps=q)
+            p50_v = trials(rows, "p50_us", system=sys_key, qps=q)
+            if not mops_v:
+                continue
+            tp_groups.append(mops_v)
+            record("herd_imm_scale", f"q{q}:mops", sys_key, dist(mops_v))
+            record("herd_imm_scale", f"q{q}:p99_us", sys_key, dist(p99_v), {"p50_us": dist(p50_v)["median"]})
+        if len(tp_groups) != len(qps_vals):
+            continue
+        all_tp.extend(tp_groups)
+        meds = [dist(g)["median"] for g in tp_groups]
+        los = [dist(g)["lo"] for g in tp_groups]
+        his = [dist(g)["hi"] for g in tp_groups]
+        axes[0].errorbar(
+            qps_vals, meds, yerr=[los, his], color=color, marker=marker, linestyle=ls,
+            markersize=3.8, linewidth=1.1, capsize=2.0, capthick=0.6, elinewidth=0.6,
+            label=label, zorder=3,
+        )
+
+    log2_axis(axes[0], qps_vals, qps_labels)
+    axes[0].set_xlabel("Concurrent client QPs (total in-flight RPCs, depth=16)")
+    axes[0].set_ylabel("Throughput (M req/s)")
+    axes[0].set_title("(a) Multi-QP scaling (node-0 → node-1, 25 GbE)", loc="left", pad=4)
+    y_from_zero(axes[0], all_tp, pad=1.25)
+    legend(axes[0], "upper left")
+
+    # Panel (b): Peak concurrency shard ablation (16 QPs × depth=16 = 256 in-flight RPCs)
+    q_peak = qps_vals[-1]
+    bar_order = [
+        ("raid_k1", "R-AID\n(K=1)", RC_BLK, ""),
+        ("raid_k2", "R-AID\n(K=2)", BLIND, "///"),
+        ("raid_k4", "R-AID\n(K=4)", RAID, "///"),
+        ("herd_native", "Native\nRC", NATIVE, ""),
+    ]
+    bar_labels, bar_groups, bar_colors, bar_hatches = [], [], [], []
+    for sk, slbl, col, hch in bar_order:
+        vals = trials(rows, "mops", system=sk, qps=q_peak)
+        if vals:
+            bar_labels.append(slbl)
+            bar_groups.append(vals)
+            bar_colors.append(col)
+            bar_hatches.append(hch)
+    draw_one_each(axes[1], bar_labels, bar_groups, bar_colors, bar_hatches)
+    axes[1].set_ylabel("Throughput (M req/s)")
+    axes[1].set_title(f"(b) {q_peak} QPs ({q_peak * 16} in-flight) shard ablation", loc="left", pad=4)
+    y_from_zero(axes[1], bar_groups, 1.30)
+    samples = [dist(g) for g in bar_groups]
+    annotate_bars(axes[1], np.arange(len(bar_labels), dtype=float), samples, fmt="{:.2f}", pad_frac=0.04)
+    k1_v = trials(rows, "mops", system="raid_k1", qps=q_peak)
+    k4_v = trials(rows, "mops", system="raid_k4", qps=q_peak)
+    if k1_v and k4_v and dist(k1_v)["median"] > 0:
+        sp = dist(k4_v)["median"] / dist(k1_v)["median"]
+        axes[1].annotate(
+            f"{sp:.0f}× vs K=1",
+            xy=(2.0, dist(k4_v)["median"] + axes[1].get_ylim()[1] * 0.12),
+            ha="center",
+            fontsize=7.0,
+            fontweight="bold",
+            color=RAID,
+        )
+    finish(fig, "fig-herd-imm-scale")
+
+
 def rates_from_counts(rows, system, field="correct"):
     found = []
     for row in rows_of(rows, system=system):
@@ -1263,6 +1348,7 @@ def main():
         fig_depth(rows)
         fig_pattern(rows)
     fig_herd_perf()
+    fig_herd_imm_scale()
     fig_herd_correct()
     fig_herd_recovery()
     fig_motor_perf()

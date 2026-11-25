@@ -1,0 +1,5 @@
+system,qps,inflight,trials,median_mops,median_kops,median_p50_us,median_p99_us
+herd_native,12,192,5,13.6299,13629.91,6.692,8.947
+raid_k1,12,192,5,10.2078,10207.78,8.516,11.501
+raid_k2,12,192,5,11.7205,11720.48,7.374,10.711
+raid_k4,12,192,5,12.1012,12101.17,6.873,10.459

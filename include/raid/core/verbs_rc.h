@@ -23,7 +23,7 @@ struct LocalDeviceHandle {
 
 struct RcQpCreateAttrs {
     uint32_t max_send_wr = 512;
-    uint32_t max_recv_wr = 512;
+    uint32_t max_recv_wr = 2048;
     uint32_t max_send_sge = 1;
     uint32_t max_recv_sge = 1;
     uint32_t max_inline_data = 64;
@@ -67,7 +67,7 @@ Status TransitionRcQpToRtr(ibv_qp* qp,
                            const QpEndpointInfo& local,
                            const QpEndpointInfo& remote,
                            uint8_t max_dest_rd_atomic = 16,
-                           uint8_t min_rnr_timer = 12);
+                           uint8_t min_rnr_timer = 1);
 
 // Transition RC QP: RTR -> RTS. Both peers execute INIT -> RTR -> RTS for full-duplex RDMA.
 Status TransitionRcQpToRts(ibv_qp* qp, const RcQpRtsAttrs& attrs);

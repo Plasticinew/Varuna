@@ -136,44 +136,84 @@ pattern_paired transaction raid-native n=5 median=142.9990 q1=142.6027 q3=143.20
 pattern batch native n=5 median=96.2410 q1=96.2410 q3=96.3010 gbps=21.7528 kops=663.8420 within_p99=96.8820
 pattern batch raid n=5 median=98.9760 q1=98.9660 q3=98.9760 gbps=21.1824 kops=646.4340 within_p99=99.2370
 pattern_paired batch raid-native n=5 median=2.8418 q1=2.7881 q3=2.8418 delta_us=2.7350
-herd_perf d1:kops herd_native n=5 median=246.9990 q1=246.8700 q3=247.0170
-herd_perf d1:p50_us herd_native n=5 median=3.9780 q1=3.9780 q3=3.9780 p25=3.9680 p75=3.9980 p99=4.1070
-herd_perf d1:kops herd_varuna n=5 median=243.5100 q1=243.4580 q3=243.5350
-herd_perf d1:p50_us herd_varuna n=5 median=4.0480 q1=4.0470 q3=4.0480 p25=4.0370 p75=4.0580 p99=4.1280
-herd_paired d1:kops raid-native n=5 median=-1.3821 q1=-1.4024 q3=-1.3736
-herd_paired d1:p50_us raid-native n=5 median=1.7345 q1=1.7345 q3=1.7597 delta_us=0.0690
-herd_perf d2:kops herd_native n=5 median=505.4730 q1=504.9460 q3=505.6130
-herd_perf d2:p50_us herd_native n=5 median=3.9480 q1=3.9480 q3=3.9480 p25=3.9370 p75=3.9580 p99=4.2880
-herd_perf d2:kops herd_varuna n=5 median=493.0020 q1=492.9940 q3=493.3000
-herd_perf d2:p50_us herd_varuna n=5 median=4.0480 q1=4.0470 q3=4.0480 p25=4.0370 p75=4.0580 p99=4.3580
-herd_paired d2:kops raid-native n=5 median=-2.4942 q1=-2.4971 q3=-2.3064
-herd_paired d2:p50_us raid-native n=5 median=2.5329 q1=2.5076 q3=2.5329 delta_us=0.1000
-herd_perf d4:kops herd_native n=5 median=1004.6940 q1=1004.4830 q3=1004.8940
-herd_perf d4:p50_us herd_native n=5 median=3.9380 q1=3.9380 q3=3.9380 p25=3.9270 p75=3.9580 p99=4.4190
-herd_perf d4:kops herd_varuna n=5 median=981.0300 q1=980.9790 q3=981.2410
-herd_perf d4:p50_us herd_varuna n=5 median=4.0470 q1=4.0470 q3=4.0470 p25=4.0280 p75=4.0580 p99=4.4890
-herd_paired d4:kops raid-native n=5 median=-2.3399 q1=-2.3748 q3=-2.3352
-herd_paired d4:p50_us raid-native n=5 median=2.7679 q1=2.7679 q3=2.7679 delta_us=0.1090
-herd_perf d8:kops herd_native n=5 median=1787.4250 q1=1786.9960 q3=1787.4500
-herd_perf d8:p50_us herd_native n=5 median=4.4880 q1=4.4880 q3=4.4880 p25=4.2580 p75=4.5790 p99=5.0700
-herd_perf d8:kops herd_varuna n=5 median=1606.3510 q1=1605.3670 q3=1607.5060
-herd_perf d8:p50_us herd_varuna n=5 median=4.9190 q1=4.9100 q3=4.9190 p25=4.7990 p75=5.1400 p99=5.9110
-herd_paired d8:kops raid-native n=5 median=-10.1089 q1=-10.1855 q3=-9.9370
-herd_paired d8:p50_us raid-native n=5 median=9.6034 q1=9.1800 q3=9.6034 delta_us=0.4310
-herd_perf d16:kops herd_native n=5 median=2291.8530 q1=2215.2050 q3=2306.7900
-herd_perf d16:p50_us herd_native n=5 median=6.7230 q1=6.7030 q3=7.0530 p25=6.0720 p75=7.6650 p99=9.8580
-herd_perf d16:kops herd_varuna n=5 median=1957.4010 q1=1950.8190 q3=1962.5700
-herd_perf d16:p50_us herd_varuna n=5 median=8.1650 q1=8.1250 q3=8.1660 p25=7.9150 p75=8.5360 p99=11.0200
-herd_paired d16:kops raid-native n=5 median=-14.7706 q1=-14.8803 q3=-12.3140
-herd_paired d16:p50_us raid-native n=5 median=21.2144 q1=16.4753 q3=21.4275 delta_us=1.4220
+herd_perf d1:kops herd_native n=5 median=246.2620 q1=246.2080 q3=246.3510
+herd_perf d1:p50_us herd_native n=5 median=3.9870 q1=3.9870 q3=3.9870 p25=3.9680 p75=4.0170 p99=4.1280
+herd_perf d1:kops herd_varuna n=5 median=243.0200 q1=242.2720 q3=243.0900
+herd_perf d1:p50_us herd_varuna n=5 median=4.0480 q1=4.0480 q3=4.0570 p25=4.0370 p75=4.0670 p99=4.1480
+herd_paired d1:kops raid-native n=5 median=-1.3376 q1=-1.5986 q3=-1.3237
+herd_paired d1:p50_us raid-native n=5 median=1.5300 q1=1.5300 q3=1.7557 delta_us=0.0610
+herd_perf d2:kops herd_native n=5 median=499.5740 q1=495.2500 q3=504.5960
+herd_perf d2:p50_us herd_native n=5 median=3.9970 q1=3.9570 q3=4.0270 p25=3.9480 p75=4.0380 p99=4.2980
+herd_perf d2:kops herd_varuna n=5 median=492.5750 q1=492.5490 q3=492.6960
+herd_perf d2:p50_us herd_varuna n=5 median=4.0570 q1=4.0480 q3=4.0570 p25=4.0380 p75=4.0670 p99=4.3580
+herd_paired d2:kops raid-native n=5 median=-1.4062 q1=-2.3583 q3=-0.8503
+herd_paired d2:p50_us raid-native n=5 median=1.5011 q1=0.7698 q3=2.2997 delta_us=0.0600
+herd_perf d4:kops herd_native n=5 median=1002.9120 q1=1002.7660 q3=1002.9260
+herd_perf d4:p50_us herd_native n=5 median=3.9470 q1=3.9470 q3=3.9470 p25=3.9280 p75=3.9670 p99=4.4380
+herd_perf d4:kops herd_varuna n=5 median=980.3250 q1=979.1120 q3=980.3440
+herd_perf d4:p50_us herd_varuna n=5 median=4.0480 q1=4.0480 q3=4.0480 p25=4.0370 p75=4.0680 p99=4.5080
+herd_paired d4:kops raid-native n=5 median=-2.2970 q1=-2.3745 q3=-2.2483
+herd_paired d4:p50_us raid-native n=5 median=2.5589 q1=2.5589 q3=2.5589 delta_us=0.1010
+herd_perf d8:kops herd_native n=5 median=1786.1650 q1=1777.9640 q3=1786.5070
+herd_perf d8:p50_us herd_native n=5 median=4.5080 q1=4.5080 q3=4.5180 p25=4.2580 p75=4.5780 p99=5.1500
+herd_perf d8:kops herd_varuna n=5 median=1602.1970 q1=1600.7850 q3=1602.8640
+herd_perf d8:p50_us herd_varuna n=5 median=4.9190 q1=4.9190 q3=4.9200 p25=4.7990 p75=5.1700 p99=5.9910
+herd_paired d8:kops raid-native n=5 median=-10.1913 q1=-10.3321 q3=-9.8859
+herd_paired d8:p50_us raid-native n=5 median=9.1171 q1=8.8977 q3=9.3354 delta_us=0.4110
+herd_perf d16:kops herd_native n=5 median=2221.4030 q1=2214.5540 q3=2279.2120
+herd_perf d16:p50_us herd_native n=5 median=7.0130 q1=6.7420 q3=7.0330 p25=6.3620 p75=7.7140 p99=10.0990
+herd_perf d16:kops herd_varuna n=5 median=1973.2810 q1=1954.8510 q3=1992.2750
+herd_perf d16:p50_us herd_varuna n=5 median=8.0750 q1=8.0050 q3=8.1950 p25=7.7650 p75=8.4860 p99=11.3610
+herd_paired d16:kops raid-native n=5 median=-12.3355 q1=-12.7333 q3=-11.7271
+herd_paired d16:p50_us raid-native n=5 median=17.5316 q1=16.8544 q3=18.0184 delta_us=1.2130
+herd_imm_scale q1:mops herd_native n=5 median=2.1792 q1=2.1764 q3=2.1798
+herd_imm_scale q1:p99_us herd_native n=5 median=8.3360 q1=8.3260 q3=8.3460 p50_us=6.2620
+herd_imm_scale q2:mops herd_native n=5 median=4.4116 q1=4.4069 q3=4.4170
+herd_imm_scale q2:p99_us herd_native n=5 median=8.3960 q1=8.3950 q3=8.3960 p50_us=6.2420
+herd_imm_scale q4:mops herd_native n=5 median=10.6548 q1=10.6154 q3=10.6834
+herd_imm_scale q4:p99_us herd_native n=5 median=7.3540 q1=7.3340 q3=7.3640 p50_us=5.3400
+herd_imm_scale q8:mops herd_native n=5 median=19.2697 q1=19.2675 q3=19.2698
+herd_imm_scale q8:p99_us herd_native n=5 median=7.6840 q1=7.6540 q3=7.6940 p50_us=6.4020
+herd_imm_scale q16:mops herd_native n=5 median=19.2858 q1=19.2854 q3=19.2861
+herd_imm_scale q16:p99_us herd_native n=5 median=14.2970 q1=14.2770 q3=14.3570 p50_us=13.2250
+herd_imm_scale q1:mops raid_k4 n=5 median=1.8613 q1=1.8597 q3=1.8662
+herd_imm_scale q1:p99_us raid_k4 n=5 median=9.6290 q1=9.6290 q3=9.7080 p50_us=7.2130
+herd_imm_scale q2:mops raid_k4 n=5 median=3.8054 q1=3.7997 q3=3.8105
+herd_imm_scale q2:p99_us raid_k4 n=5 median=9.0270 q1=8.9970 q3=9.0770 p50_us=6.8320
+herd_imm_scale q4:mops raid_k4 n=5 median=8.5609 q1=8.4418 q3=8.5699
+herd_imm_scale q4:p99_us raid_k4 n=5 median=8.7560 q1=8.7460 q3=8.8370 p50_us=6.2720
+herd_imm_scale q8:mops raid_k4 n=5 median=14.3651 q1=14.2130 q3=14.4424
+herd_imm_scale q8:p99_us raid_k4 n=5 median=11.4620 q1=11.2310 q3=11.5020 p50_us=8.5960
+herd_imm_scale q16:mops raid_k4 n=5 median=15.8319 q1=15.5780 q3=15.8960
+herd_imm_scale q16:p99_us raid_k4 n=5 median=20.5780 q1=20.4080 q3=20.7290 p50_us=15.4390
+herd_imm_scale q1:mops raid_k2 n=5 median=1.8817 q1=1.8746 q3=1.8893
+herd_imm_scale q1:p99_us raid_k2 n=5 median=9.4380 q1=9.4180 q3=9.5080 p50_us=7.0840
+herd_imm_scale q2:mops raid_k2 n=5 median=3.8063 q1=3.8018 q3=3.8104
+herd_imm_scale q2:p99_us raid_k2 n=5 median=9.0170 q1=8.9870 q3=9.0670 p50_us=6.8420
+herd_imm_scale q4:mops raid_k2 n=5 median=8.5169 q1=8.4991 q3=8.5363
+herd_imm_scale q4:p99_us raid_k2 n=5 median=8.8160 q1=8.7870 q3=8.8270 p50_us=6.3010
+herd_imm_scale q8:mops raid_k2 n=5 median=14.5398 q1=14.2829 q3=14.5971
+herd_imm_scale q8:p99_us raid_k2 n=5 median=11.3910 q1=11.2010 q3=11.5120 p50_us=8.3360
+herd_imm_scale q16:mops raid_k2 n=5 median=16.1635 q1=15.7415 q3=16.2439
+herd_imm_scale q16:p99_us raid_k2 n=5 median=20.4180 q1=20.3180 q3=20.4580 p50_us=14.7780
+herd_imm_scale q1:mops raid_k1 n=5 median=1.8721 q1=1.8694 q3=1.8802
+herd_imm_scale q1:p99_us raid_k1 n=5 median=9.5880 q1=9.4680 q3=9.6480 p50_us=7.1730
+herd_imm_scale q2:mops raid_k1 n=5 median=3.8124 q1=3.7758 q3=3.8179
+herd_imm_scale q2:p99_us raid_k1 n=5 median=8.9870 q1=8.9770 q3=9.0870 p50_us=6.8130
+herd_imm_scale q4:mops raid_k1 n=5 median=8.5477 q1=8.5021 q3=8.5561
+herd_imm_scale q4:p99_us raid_k1 n=5 median=8.7760 q1=8.7670 q3=8.8170 p50_us=6.2820
+herd_imm_scale q8:mops raid_k1 n=5 median=15.0194 q1=14.6410 q3=15.0529
+herd_imm_scale q8:p99_us raid_k1 n=5 median=11.3020 q1=11.1410 q3=11.4220 p50_us=7.9950
+herd_imm_scale q16:mops raid_k1 n=5 median=0.0417 q1=0.0387 q3=17.0274
+herd_imm_scale q16:p99_us raid_k1 n=5 median=23.8650 q1=20.4280 q3=24.5960 p50_us=13.7560
 herd_correct exact_pct herd_native n=5 median=46.0938 q1=46.0938 q3=46.0938
 herd_correct herd_native runs=5 requests=3200 correct=1475 duplicate=0 lost=1725 mismatch=0
 herd_correct exact_pct herd_blind n=5 median=53.9062 q1=53.9062 q3=53.9062
 herd_correct herd_blind runs=5 requests=3200 correct=1725 duplicate=1475 lost=0 mismatch=0
 herd_correct exact_pct herd_varuna n=5 median=100.0000 q1=100.0000 q3=100.0000
 herd_correct herd_varuna runs=5 requests=3200 correct=3200 duplicate=0 lost=0 mismatch=0
-herd_recovery recovery_ms raid n=5 median=2.7433 q1=2.6935 q3=2.8012
-herd_recovery recovery_ms rc_rebuild n=5 median=8.0217 q1=8.0093 q3=8.4461
+herd_recovery recovery_ms raid n=5 median=2.7329 q1=2.7302 q3=2.7463
+herd_recovery recovery_ms rc_rebuild n=5 median=5.1229 q1=4.7746 q3=5.1358
 motor_perf t2:ktps motor_native n=5 median=3.6070 q1=3.6028 q3=3.6085
 motor_perf t2:p50_us motor_native n=5 median=221.3210 q1=221.2510 q3=221.4410 p25=35.7925 p75=464.8840 p99=5811.5900
 motor_perf t2:ktps motor_varuna n=5 median=3.4520 q1=3.3532 q3=3.4546
