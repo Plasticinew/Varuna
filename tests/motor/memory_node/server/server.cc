@@ -55,16 +55,13 @@ void Server::InitRDMA()
     /************************************* RDMA Initialization ***************************************/
     RDMA_LOG(INFO) << "Start initializing RDMA...";
 #if USE_ZRDMA
-    ep = zEP_create("../../../config/zrdma_server_config.json");
-    pd = zPD_create(ep, 1);
-    table = new rkeyTable();
-    qp = zQP_listener_create(pd, ep);
-    zQP_reg_mem(qp, mem_region, data_size + delta_size);
-    
-    for(int i = 0; i < MAX_NIC_NUM; i++) {
-        listener[i] = std::thread(&zQP_listen, qp, i, std::ref(ep->m_devices[i]->eth_ip), std::ref(ep->m_devices[i]->port));
-    }
-
+    raid::core::NodeConfig ncfg;
+    raid::Status cfg_st =
+        zrdma::LoadMotorNodeConfig("../../../config/zrdma_server_config.json", false, &ncfg);
+    RDMA_ASSERT(cfg_st.ok());
+    RDMA_ASSERT(raid::core::Node::Create(ncfg, &raid_node_).ok());
+    RDMA_ASSERT(raid_node_->RegisterMemory(mem_region, data_size + delta_size, &raid_mr_).ok());
+    RDMA_ASSERT(raid_node_->Start().ok());
 #else
     rdma_ctrl = std::make_shared<RdmaCtrl>(server_node_id, local_port);
     RdmaCtrl::DevIdx idx{.dev_id = 2, .port_id = 1}; // using the first RNIC's first port
@@ -710,15 +707,14 @@ bool Server::Run(std::string &workload)
 #if HAVE_PRIMARY_CRASH || HAVE_BACKUP_CRASH
     AcceptReq();
 #endif
-#if USE_ZRDMA
-    for(int i = 0; i < MAX_NIC_NUM; i++) {
-        listener[i].join();
-    }
-#endif
     while (true)
     {
-        char ch;
-        scanf("%c", &ch);
+        char ch = 0;
+        if (scanf("%c", &ch) == EOF)
+        {
+            sleep(3600);
+            continue;
+        }
         if (ch == 'q')
         {
             return false;

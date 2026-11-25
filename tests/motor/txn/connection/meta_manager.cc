@@ -91,16 +91,37 @@ MetaManager::MetaManager() {
     GetMRMeta(remote_node);
   }
 #else
-    
-    for (int i = 0; i < MAX_REMOTE_NODE_NUM; i++) {
-        rkey_table_[i] = new rkeyTable();
-        fast_rkey_table_[i] = new uint32_t();
+    raid::core::NodeConfig ncfg;
+    raid::Status cfg_st =
+        zrdma::LoadMotorNodeConfig("../../../config/zrdma_client_config.json", true, &ncfg);
+    if (!cfg_st.ok()) {
+      RDMA_LOG(FATAL) << "LoadMotorNodeConfig failed: " << cfg_st.ToString();
     }
-    ep_ = zEP_create("../../../config/zrdma_client_config.json");
-    // Slot 0 exists so the first connect can build an address handle.
-    // Each data RC then binds its own DCI, one per QP.
-    pd_ = zPD_create(ep_, 1);
-    load_config("../../../config/target_config.json", &config);
+    raid::Status cr_st = raid::core::Node::Create(ncfg, &raid_node_);
+    if (!cr_st.ok()) {
+      RDMA_LOG(FATAL) << "raid::core::Node::Create failed: " << cr_st.ToString();
+    }
+    raid::Status st_start = raid_node_->Start();
+    if (!st_start.ok()) {
+      RDMA_LOG(FATAL) << "raid::core::Node::Start failed: " << st_start.ToString();
+    }
+
+    auto tgt_json = JsonConfig::load_file("../../../config/target_config.json");
+    auto tgt_ips = tgt_json.get("target_ips");
+    auto tgt_ports = tgt_json.get("target_ports");
+    for (const auto& remote_node : remote_nodes) {
+      std::string seed_ip = tgt_ips.get(remote_node.node_id).get_str();
+      uint16_t seed_port =
+          static_cast<uint16_t>(std::strtoul(tgt_ports.get(remote_node.node_id).get_str().c_str(),
+                                             nullptr, 10));
+      raid::core::NodeId peer_id = 0;
+      raid::Status conn_st = raid_node_->ConnectPeer(seed_ip, seed_port, &peer_id);
+      if (!conn_st.ok()) {
+        RDMA_LOG(FATAL) << "raid::core::Node::ConnectPeer(" << seed_ip << ":" << seed_port
+                        << ") failed: " << conn_st.ToString();
+      }
+      raid_peer_ids_[remote_node.node_id] = peer_id;
+    }
 #endif
 
   RDMA_LOG(INFO) << "All remote mr meta received!";

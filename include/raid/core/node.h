@@ -1,0 +1,533 @@
+#pragma once
+
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+#include "raid/completion_log.h"
+#include "raid/core/ctrl_protocol.h"
+#include "raid/core/dc_bridge.h"
+#include "raid/core/nic_monitor.h"
+#include "raid/core/routing_policy.h"
+#include "raid/core/tcp_bond.h"
+#include "raid/core/types.h"
+#include "raid/core/verbs_rc.h"
+#include "raid/health_monitor.h"
+#include "raid/status.h"
+#include "raid/types.h"
+
+namespace raid {
+namespace core {
+
+struct FailoverEvent {
+    QueueId queue_id = 0;
+    NodeId peer_node_id = 0;
+    uint64_t path_epoch = 0;
+    TransportTier from_tier = TransportTier::kNone;
+    TransportTier to_tier = TransportTier::kNone;
+    PathId from_path;
+    PathId to_path;
+    std::string reason;
+    uint64_t duration_us = 0;
+    bool is_rebalance = false;
+};
+
+using FailoverCallback = std::function<void(const FailoverEvent&)>;
+
+struct QueueStats {
+    TransportTier active_tier = TransportTier::kNone;
+    PathId active_path;
+    uint64_t path_epoch = 0;
+    uint64_t ops_rdma_rc = 0;
+    uint64_t ops_rdma_dc = 0;
+    uint64_t ops_tcp = 0;
+    uint64_t failovers = 0;
+    uint64_t rebalances = 0;
+    uint64_t pre_failure_retransmits = 0;
+    uint64_t post_failure_skipped = 0;
+    uint64_t probes_sent = 0;
+    uint64_t probes_succeeded = 0;
+    uint64_t probes_failed = 0;
+};
+
+struct NodeConfig {
+    NodeId node_id = 0;
+    std::vector<LocalNicConfig> nics;
+    std::vector<TcpBindSpec> tcp_binds;  // Optional: if empty, auto-generated from `nics`.
+    RoutingPolicy routing = PreferSameRailPolicy();
+    HealthConfig health;
+    DcBridgeConfig dc_bridge;
+    bool enable_tcp_fallback = true;
+    bool disable_bilateral_push = false;  // Test-only ablation: suppress kNicEvent(kDown) push.
+    bool enable_recovery_telemetry = false;  // Emit EVENT / RECOVERY_STAT lines for eval parsers.
+    uint8_t rc_ack_timeout = 14;  // 4.096 us << 14 ≈ 67 ms (fast fallback for silent blackholes).
+    uint32_t nic_poll_ms = 10;    // Fast local NIC state poll + ibv_async_event + Netlink.
+    std::shared_ptr<ServerRegionTable> external_tcp_regions;  // Optional shared region table.
+};
+
+class Node;
+class PeerSession;
+
+// Symmetric Full-Duplex Fault-Tolerant Logical Queue.
+// Both peers hold an identical LogicalQueue handle for `queue_id` and can concurrently initiate
+// Read / Write / CompareAndSwap / FetchAndAdd with bilateral automatic NIC switching, optional
+// O(1) DCQP bridging, L2 TcpBond fallback, and Exactly-Once recovery.
+class LogicalQueue : public std::enable_shared_from_this<LogicalQueue> {
+public:
+    ~LogicalQueue();
+
+    LogicalQueue(const LogicalQueue&) = delete;
+    LogicalQueue& operator=(const LogicalQueue&) = delete;
+
+    QueueId queue_id() const { return queue_id_; }
+    NodeId peer_node_id() const;
+    TransportTier CurrentTier() const;
+    PathId CurrentPath() const;
+    uint64_t CurrentEpoch() const;
+    QueueStats GetStats() const;
+
+    // Transport policy & recovery ablation controls (used by upper raid::Channel).
+    Status SetTransportPolicy(TransportPolicy policy);
+    TransportPolicy GetTransportPolicy() const { return policy_.load(); }
+    void SetBlindRetransmit(bool enabled) { blind_retransmit_.store(enabled); }
+    bool BlindRetransmit() const { return blind_retransmit_.load(); }
+    void SetRecoveryTelemetry(bool enabled) { recovery_telemetry_.store(enabled); }
+    bool RecoveryTelemetry() const { return recovery_telemetry_.load(); }
+
+    // ==================== Symmetric RMA Operations ====================
+    Status Read(void* local_buf,
+                uint64_t remote_offset,
+                uint32_t length,
+                RegId region_id = 0);
+
+    Status Write(const void* local_buf,
+                 uint64_t remote_offset,
+                 uint32_t length,
+                 OpSemantics semantics = OpSemantics::kExactlyOnce,
+                 RegId region_id = 0);
+
+    Status CompareAndSwap(uint64_t* old_val,
+                          uint64_t remote_offset,
+                          uint64_t expected,
+                          uint64_t desired,
+                          RegId region_id = 0);
+
+    Status FetchAndAdd(uint64_t* old_val,
+                       uint64_t remote_offset,
+                       uint64_t add_val,
+                       RegId region_id = 0);
+
+    Status Execute(const OpDesc& op,
+                   uint64_t* atomic_old_out = nullptr,
+                   TransportTier* executed_tier_out = nullptr);
+
+    // ==================== High-Throughput Async Doorbell Chain API ====================
+    // Posts a linked list of standard `ibv_send_wr` operations (READ, WRITE, WRITE_WITH_IMM,
+    // ATOMIC_CMP_AND_SWP) with zero heap allocation on the steady-state RC fast path, automatic
+    // 2D (lkey, rkey) translation, WRITE_WITH_IMM completion logging, pipelined DCQP/TCP fallback,
+    // and selective Exactly-Once chain replay on NIC/path failover.
+    Status PostSendChain(ibv_send_wr* wr_chain,
+                         ibv_send_wr** bad_wr_out = nullptr,
+                         int64_t tail_wr_id_override = -1);
+
+    // Non-blocking send CQ poll: returns 1 if a completion was written to `*wc_out`,
+    // 0 if none ready yet, or < 0 on unrecoverable error.
+    int PollSendCompletion(ibv_wc* wc_out);
+
+    // Blocking wait until the most recently posted chain on this queue completes (with failover).
+    Status PollTillCompletion(ibv_wc* wc_out = nullptr);
+
+    // Drop any queued synthetic/recovered completions matching `wr_id`.
+    void DiscardRecoveredCompletion(uint64_t wr_id);
+
+    // Deterministic fault-injection hook for correctness/timeline tests: transitions the active
+    // hardware RC QP to IBV_QPS_ERR without advancing `path_epoch_`, so subsequent WRs flush on
+    // hardware and trigger the full CQ-error -> SwitchSingleQueue -> selective replay pipeline.
+    void InjectRcErrorForTest();
+
+private:
+    friend class Node;
+    friend class PeerSession;
+
+    struct RcRouteInstance {
+        Node* owner_node = nullptr;
+        uint64_t route_id = 0;
+        uint64_t path_epoch = 0;
+        PathId path;
+        ibv_qp* qp = nullptr;
+        ibv_cq* scq = nullptr;
+        std::mutex sq_mu;  // Serializes post_send + send CQ harvest on this RC QP.
+        std::atomic<uint32_t> sq_inflight{0};
+        std::atomic<bool> fenced{false};
+        std::atomic<bool> hw_fenced{false};
+        std::mutex ready_mu;
+        std::condition_variable ready_cv;
+        bool peer_rtr_ready = true;
+
+        ~RcRouteInstance();
+
+        void EnsureHwFenced() {
+            if (!hw_fenced.exchange(true, std::memory_order_acq_rel) && qp != nullptr) {
+                (void)FenceQpToError(qp);
+            }
+        }
+
+        void SoftOrHardFence() {
+            fenced.store(true, std::memory_order_seq_cst);
+            MarkPeerRtrReady();
+            // Dekker invariant with post_and_poll: only issue synchronous firmware
+            // ibv_modify_qp(ERR) if a worker thread currently has an in-flight WQE!
+            if (sq_inflight.load(std::memory_order_seq_cst) > 0) {
+                EnsureHwFenced();
+            }
+        }
+
+        void MarkPeerRtrReady() {
+            {
+                std::lock_guard<std::mutex> lk(ready_mu);
+                peer_rtr_ready = true;
+            }
+            ready_cv.notify_all();
+        }
+    };
+
+    LogicalQueue(Node* node, std::shared_ptr<PeerSession> peer, QueueId queue_id);
+    Status InitializeLocalLog();
+    void Shutdown();
+
+    Status ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& route,
+                           const OpDesc& op,
+                           uint16_t slot,
+                           uint16_t ts,
+                           uint64_t cas_uid,
+                           bool track_log,
+                           uint64_t* atomic_old_out);
+
+    Status ExecuteDcOnce(PathId path,
+                         const OpDesc& op,
+                         uint16_t slot,
+                         uint16_t ts,
+                         uint64_t cas_uid,
+                         bool track_log,
+                         uint64_t* atomic_old_out);
+
+    Status ExecuteTcpRmaOnce(const OpDesc& op,
+                             uint32_t imm_tag,
+                             uint64_t* atomic_old_out);
+
+    Status RecoverAndReplay(const OpDesc& failed_op,
+                            uint16_t slot,
+                            uint16_t ts,
+                            uint64_t cas_uid,
+                            bool track_log,
+                            uint64_t failed_epoch,
+                            PathId failed_path,
+                            TransportTier failed_tier,
+                            const Status& err,
+                            uint64_t* atomic_old_out,
+                            TransportTier* executed_tier_out);
+
+    Status ReadRemoteCompletionLog(std::vector<CompletionLogSlot>* out_slots);
+    Status ReadRemoteU64(RegId region_id, uint64_t offset, uint64_t* val_out);
+    Status WriteRemoteCompletionSlot(uint16_t slot, uint16_t ts, uint64_t cas_old_val);
+
+    void SetRemoteLogInfo(uint64_t addr, std::vector<uint32_t> rkeys);
+    bool GetRemoteLogAccess(NicId remote_nic, uint64_t* addr_out, uint32_t* rkey_out) const;
+    bool HasRemoteLogInfo() const;
+
+    struct AsyncChainState;
+    AsyncChainState* EnsureAsyncChainState();
+    bool ResolveLocalLkeyFast(AsyncChainState* st, const void* buf, size_t len, NicId nic_id,
+                              uint32_t* lkey_out);
+    bool ResolveRemoteAddrFast(AsyncChainState* st, uintptr_t remote_addr, size_t len,
+                               NicId remote_nic, RegId* reg_out, uint64_t* off_out,
+                               uint32_t* rkey_out);
+    Status ExecuteAsyncSlotOnCurrentRoute(const void* slot_ptr);
+    Status RecoverAsyncChainsLocked(AsyncChainState* st, uint64_t failed_epoch,
+                                    const std::string& reason);
+
+    void InstallActiveRoute(std::shared_ptr<RcRouteInstance> new_route,
+                            TransportTier new_tier,
+                            PathId new_path,
+                            uint64_t new_epoch,
+                            const std::string& reason,
+                            bool is_rebalance,
+                            uint64_t duration_us = 0);
+
+    void FenceCurrentRcImmediately();
+    void HardFenceEpochForRemote(uint64_t max_epoch);
+    bool TryReserveOpenEpoch(uint64_t epoch);
+    void ClearPendingOpenEpoch(uint64_t epoch);
+    uint64_t PendingOpenEpoch() const;
+    void MarkEpochPeerReady(uint64_t epoch);
+
+    Node* node_ = nullptr;
+    std::shared_ptr<PeerSession> peer_;
+    const QueueId queue_id_ = 0;
+
+    mutable std::mutex route_mu_;
+    std::shared_ptr<RcRouteInstance> active_rc_;
+    std::weak_ptr<RcRouteInstance> last_retired_rc_;
+    std::atomic<TransportTier> active_tier_{TransportTier::kNone};
+    PathId active_path_{};
+    std::atomic<uint64_t> path_epoch_{0};
+    uint64_t pending_open_epoch_ = 0;
+
+    std::atomic<TransportPolicy> policy_{TransportPolicy::kAuto};
+    std::atomic<bool> blind_retransmit_{false};
+    std::atomic<bool> recovery_telemetry_{false};
+
+    std::unique_ptr<AsyncChainState> chain_state_;
+
+    // Quiesce barrier for safe non-disruptive rebalance / upgrade.
+    std::mutex gate_mu_;
+    std::condition_variable gate_cv_;
+    bool switching_ = false;
+    uint32_t inflight_ops_ = 0;
+
+    // Serializes failover / recovery on this queue.
+    std::mutex recovery_mu_;
+
+    // Outbound tracker & per-NIC registered bounce buffer for unregistered / atomic ops.
+    InflightTracker outbound_tracker_;
+    uint8_t* bounce_buf_ = nullptr;
+    size_t bounce_size_ = 64u * 1024u;
+    std::vector<ibv_mr*> bounce_mrs_;
+    std::mutex bounce_mu_;
+
+    // Remote completion log metadata (populated during kQpOpenReq / kQpOpenResp).
+    uint64_t remote_log_addr_ = 0;
+    std::vector<uint32_t> remote_log_rkeys_;
+
+    // Symmetric Inbound Completion Log (registered across ALL local PDs + exposed to TcpBond).
+    std::vector<CompletionLogSlot> inbound_log_;
+    std::vector<ibv_mr*> inbound_log_mrs_;
+    std::vector<uint32_t> inbound_log_rkeys_;
+
+    std::atomic<bool> closed_{false};
+
+    std::atomic<uint64_t> stat_ops_rdma_rc_{0};
+    std::atomic<uint64_t> stat_ops_rdma_dc_{0};
+    std::atomic<uint64_t> stat_ops_tcp_{0};
+    std::atomic<uint64_t> stat_failovers_{0};
+    std::atomic<uint64_t> stat_rebalances_{0};
+    std::atomic<uint64_t> stat_pre_failure_retransmits_{0};
+    std::atomic<uint64_t> stat_post_failure_skipped_{0};
+};
+
+// Top-level Bilateral Multi-NIC Peer-to-Peer Runtime Node.
+class Node {
+public:
+    using IncomingQueueCallback = std::function<void(std::shared_ptr<LogicalQueue>)>;
+
+    static Status Create(const NodeConfig& cfg, std::unique_ptr<Node>* out);
+    ~Node();
+
+    Node(const Node&) = delete;
+    Node& operator=(const Node&) = delete;
+
+    NodeId node_id() const { return config_.node_id; }
+    size_t LocalNicCount() const { return local_nics_.size(); }
+    bool DcBridgeActive() const { return dc_plugin_ != nullptr; }
+    std::vector<uint16_t> ControlBoundPorts() const;
+    void UseEphemeralControlPorts();
+    std::shared_ptr<ServerRegionTable> TcpRegions() const { return tcp_regions_; }
+
+    // Register / unregister local memory across ALL local RDMA PDs and TcpBond RMA table.
+    Status RegisterMemory(void* ptr, size_t size, MemRegion* out, RegId requested_id = 0);
+    Status UnregisterMemory(const MemRegion& mr);
+
+    // Start OOB TcpBond ControlMux, NicMonitor, shared ImmCqWorkers, and Probe/Rebalance worker.
+    Status Start();
+    void Stop();
+
+    // Connect to a peer via a single Seed IP:port (auto-discovers all peer NICs & MR rkeys).
+    Status ConnectPeer(const std::string& seed_ip, uint16_t seed_port, NodeId* peer_id_out);
+
+    // Open a symmetric bidirectional fault-tolerant LogicalQueue to `peer_id`.
+    Status OpenQueue(NodeId peer_id,
+                     std::shared_ptr<LogicalQueue>* out,
+                     QueueId explicit_queue_id = 0);
+
+    // Open `count` symmetric LogicalQueues to `peer_id` using batched 1-RTT OOB `kQpOpenReq`.
+    Status OpenQueueBatch(NodeId peer_id,
+                          size_t count,
+                          std::vector<std::shared_ptr<LogicalQueue>>* out,
+                          QueueId explicit_base_queue_id = 0);
+
+    // Look up an already opened queue (e.g., opened by the remote peer).
+    std::shared_ptr<LogicalQueue> GetQueue(NodeId peer_id, QueueId queue_id) const;
+
+    void SetIncomingQueueCallback(IncomingQueueCallback cb);
+    void SetFailoverCallback(FailoverCallback cb);
+    void SetRoutingPolicy(RoutingPolicy policy);
+
+    // Diagnostics: inspect remote NIC state view as currently perceived by this node.
+    std::vector<NicDesc> GetPeerNicView(NodeId peer_id) const;
+
+    // Look up peer's synchronized memory region metadata (region_id == 0 returns default region).
+    bool LookupPeerRegion(NodeId peer_id, RegId region_id, RemoteRegion* out) const;
+
+    // Resolve a raw remote virtual address `[remote_addr, remote_addr + length)` into
+    // `(region_id, offset)` using the peer's synchronized MR table (used by zQP compat layer).
+    bool ResolveRemoteAddress(NodeId peer_id,
+                              uintptr_t remote_addr,
+                              size_t length,
+                              RegId* region_id_out,
+                              uint64_t* offset_out) const;
+
+    // Query the base virtual address and first rkey of the peer's lowest-ID registered MR.
+    bool GetPeerDefaultRegion(NodeId peer_id, uint64_t* base_addr_out, uint32_t* rkey0_out) const;
+
+    // Manually run one health-probe & rebalance cycle for `peer_id` (useful for deterministic tests).
+    bool RunProbeCycleForPeer(NodeId peer_id);
+
+private:
+    friend class LogicalQueue;
+    friend class PeerSession;
+
+    struct LocalMrRecord {
+        RegId region_id = 0;
+        uint8_t* addr = nullptr;
+        size_t size = 0;
+        std::vector<ibv_mr*> mrs;
+        std::vector<uint32_t> lkeys;
+        std::vector<uint32_t> rkeys;
+    };
+
+    struct ImmRouteEntry {
+        std::weak_ptr<LogicalQueue> queue;
+        std::weak_ptr<LogicalQueue::RcRouteInstance> inst;
+    };
+
+    explicit Node(NodeConfig cfg);
+
+    uint64_t RegisterImmRoute(const std::shared_ptr<LogicalQueue>& q,
+                              const std::shared_ptr<LogicalQueue::RcRouteInstance>& inst);
+    void UnregisterImmRoute(uint64_t route_id);
+    int DrainImmCqOnce(size_t nic_idx);
+    void DrainAllImmCqs();
+    void ImmCqWorkerLoop(size_t nic_idx);
+
+    bool ShouldUseDcBridge(size_t affected_queues) const;
+    void SyncPeerDcPaths(const std::shared_ptr<PeerSession>& peer);
+    void RebuildDcQueuesInBatches(const std::shared_ptr<PeerSession>& peer,
+                                  std::vector<std::shared_ptr<LogicalQueue>> queues,
+                                  const std::string& reason);
+
+    bool FindLocalMrForBuf(const void* buf, size_t len, NicId nic_id, uint32_t* lkey_out) const;
+    bool LookupLocalMrRecord(const void* buf, size_t len, LocalMrRecord* out) const;
+    std::vector<MrDesc> SnapshotLocalMrDescs() const;
+    std::vector<NicDesc> SnapshotLocalNicDescs() const;
+
+    std::shared_ptr<PeerSession> GetOrCreatePeerSession(NodeId peer_id);
+    std::shared_ptr<PeerSession> FindPeerSession(NodeId peer_id) const;
+
+    // Event handlers
+    void OnLocalNicEvent(const NicMonitorEvent& ev);
+    void OnControlMessage(const ControlMessage& msg);
+    void OnPeerConnected(const PeerSnapshot& snap);
+
+    void HandleRemoteNicEvent(const NicEventMsg& ev);
+    void HandleQpOpenReq(NodeId src_node, uint64_t corr_id, const QpOpenBatchReq& req);
+    void HandleQpReadyAck(NodeId src_node, const QpReadyAckMsg& ack);
+    void HandleQpFence(NodeId src_node, uint64_t corr_id, const QpFenceMsg& msg);
+    void HandleMrSync(NodeId src_node, const MrSyncMsg& msg);
+    void HandleTcpRmaRequest(const ControlMessage& msg);
+
+    // Core bilateral switch & OOB QP builder
+    Status SwitchAffectedQueues(const std::shared_ptr<PeerSession>& peer,
+                                int16_t broken_local_nic,
+                                int16_t broken_remote_nic,
+                                const std::string& reason);
+
+    Status SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
+                             uint64_t expected_epoch,
+                             const std::string& reason,
+                             bool fence_remote_explicitly);
+
+    Status OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
+                             const std::vector<std::shared_ptr<LogicalQueue>>& queues,
+                             const std::vector<PathId>& target_paths,
+                             const std::vector<uint64_t>& new_epochs,
+                             const std::string& reason,
+                             bool is_rebalance,
+                             uint64_t start_us_override = 0);
+
+    void ProbeAndRebalanceLoop();
+    bool ProbeAndRebalancePeerOnce(const std::shared_ptr<PeerSession>& peer,
+                                   const std::vector<NicDesc>& local_descs,
+                                   const RoutingPolicy& pol);
+    bool ProbePathOnce(const std::shared_ptr<PeerSession>& peer, NicId local_nic, NicId remote_nic);
+    void AsyncSwitchLoop();
+    void EnqueueAsyncTask(std::function<void()> task);
+    void QpReqWorkerLoop();
+    void RcReaperLoop();
+    void RetireRcRouteAsync(std::shared_ptr<LogicalQueue::RcRouteInstance> inst);
+    void EmitFailoverEvent(const FailoverEvent& ev);
+
+    NodeConfig config_;
+    std::vector<LocalDeviceHandle> local_nics_;
+    std::shared_ptr<DcBridgePlugin> dc_plugin_;
+
+    // Per-NIC shared inbound IMM receive CQ + 1 worker thread per NIC.
+    std::vector<ibv_cq*> shared_imm_rcqs_;
+    std::vector<std::unique_ptr<std::mutex>> imm_poll_mus_;
+    std::vector<std::thread> imm_workers_;
+    std::atomic<uint64_t> next_route_id_{1};
+    mutable std::mutex imm_routes_mu_;
+    std::unordered_map<uint64_t, ImmRouteEntry> imm_routes_;
+
+    mutable std::mutex mr_mu_;
+    uint32_t next_region_id_ = 1;
+    std::unordered_map<RegId, LocalMrRecord> local_mrs_;
+    std::shared_ptr<ServerRegionTable> tcp_regions_;
+
+    mutable std::mutex policy_mu_;
+    RoutingPolicy routing_policy_;
+
+    std::unique_ptr<ControlMux> ctrl_mux_;
+    std::unique_ptr<NicMonitor> nic_monitor_;
+
+    mutable std::mutex peers_mu_;
+    std::unordered_map<NodeId, std::shared_ptr<PeerSession>> peers_;
+
+    std::atomic<uint64_t> next_queue_seq_{1};
+
+    mutable std::mutex cb_mu_;
+    IncomingQueueCallback incoming_queue_cb_;
+    FailoverCallback failover_cb_;
+
+    std::atomic<bool> running_{false};
+    std::thread probe_thread_;
+    std::mutex probe_sleep_mu_;
+    std::condition_variable probe_sleep_cv_;
+
+    std::thread async_switch_thread_;
+    std::mutex async_mu_;
+    std::condition_variable async_cv_;
+    std::deque<std::function<void()>> async_tasks_;
+
+    std::thread qp_req_thread_;
+    std::mutex qp_req_mu_;
+    std::condition_variable qp_req_cv_;
+    std::deque<std::function<void()>> qp_req_tasks_;
+
+    std::atomic<bool> reaper_stop_{false};
+    std::thread rc_reaper_thread_;
+    std::mutex reaper_mu_;
+    std::condition_variable reaper_cv_;
+    std::deque<std::shared_ptr<LogicalQueue::RcRouteInstance>> rc_reap_queue_;
+};
+
+}  // namespace core
+}  // namespace raid

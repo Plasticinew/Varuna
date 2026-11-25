@@ -74,6 +74,15 @@ public:
             RDMA_LOG(INFO) << "delete micro tables";
         }
 
+#if USE_ZRDMA
+        if (raid_node_)
+        {
+            (void)raid_node_->UnregisterMemory(raid_mr_);
+            raid_node_->Stop();
+            raid_node_.reset();
+        }
+#endif
+
         if (use_pm)
         {
             munmap(mem_region, data_size + delta_size);
@@ -166,10 +175,7 @@ private:
     RCQP *other_mn_qps[MAX_REMOTE_NODE_NUM]{nullptr};
 
 #else
-    zEndpoint *ep;
-    zPD *pd;
-    rkeyTable *table;
-    zQP_listener *qp;
-    std::thread listener[MAX_NIC_NUM];
+    std::unique_ptr<raid::core::Node> raid_node_;
+    raid::MemRegion raid_mr_{};
 #endif
 };

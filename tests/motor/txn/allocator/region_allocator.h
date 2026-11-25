@@ -21,21 +21,29 @@ const uint64_t PER_THREAD_ALLOC_SIZE = (size_t)200 * 1024 * 1024;
 
 class LocalRegionAllocator {
  public:
-  LocalRegionAllocator(MetaManager* global_meta_man, t_id_t thread_num_per_machine) {
+  LocalRegionAllocator(MetaManager* global_meta_man, t_id_t thread_num_per_machine)
+      : meta_man_(global_meta_man) {
     size_t global_mr_size = (size_t)thread_num_per_machine * PER_THREAD_ALLOC_SIZE;
     // Register a buffer to the previous opened device. It's DRAM in compute pools
     global_mr = (char*)malloc(global_mr_size);
     thread_num = thread_num_per_machine;
     memset(global_mr, 0, global_mr_size);
 #if USE_ZRDMA
-    ibv_mr* mr = mr_create(global_meta_man->pd_, (void*)global_mr, global_mr_size);
-    global_meta_man->mr_map[CLIENT_MR_ID] = mr;
+    RDMA_ASSERT(global_meta_man->raid_node_
+                    ->RegisterMemory(global_mr, global_mr_size, &global_meta_man->client_raid_mr_)
+                    .ok());
+    global_meta_man->client_mr_addr_ = reinterpret_cast<uint64_t>(global_mr);
 #else
     RDMA_ASSERT(global_meta_man->global_rdma_ctrl->register_memory(CLIENT_MR_ID, global_mr, global_mr_size, global_meta_man->opened_rnic));
 #endif
 }
 
   ~LocalRegionAllocator() {
+#if USE_ZRDMA
+    if (meta_man_ && meta_man_->raid_node_) {
+      (void)meta_man_->raid_node_->UnregisterMemory(meta_man_->client_raid_mr_);
+    }
+#endif
     if (global_mr) free(global_mr);
   }
 
@@ -46,6 +54,7 @@ class LocalRegionAllocator {
   }
 
  private:
+  MetaManager* meta_man_{nullptr};
   char* global_mr;  // memory region
   t_id_t thread_num;
 };

@@ -1,0 +1,9 @@
+[SDK_NODE 0] started rdma=1 dc_plugin=1 routing=prefer dc_policy=always
+[SDK_CLIENT_CONNECTED] transport=RDMA_RC path=(0->0)
+[SDK_EVENT node=0] epoch=2 RDMA_RC(0->0) => RDMA_DC(1->1) lat_us=2 reason=remote_nic_down_push->dc_bridge
+[SDK_EVENT node=0] epoch=3 RDMA_DC(1->1) => RDMA_RC(1->1) lat_us=16718 reason=dc_bg_rc_rebuild
+[SDK_SUMMARY node=0] active=RDMA_RC path=(1->1) epoch=3 cas_ok=239261 writes_ok=239261 max_gap_us=9442 ops_rc=717098 ops_dc=687 ops_tcp=0 downgrades=1 upgrades=1 pre_retx=0 post_skip=1
+[SDK_NODE 1] started rdma=1 dc_plugin=1 routing=prefer dc_policy=always
+[SDK_EVENT node=1] epoch=2 RDMA_RC(0->0) => RDMA_DC(1->1) lat_us=4 reason=local_nic_down:gid_poll->dc_bridge
+[SDK_EVENT node=1] epoch=3 RDMA_DC(1->1) => RDMA_RC(1->1) lat_us=0 reason=peer_rebalance_rc
+[SDK_SUMMARY node=1] active=RDMA_RC path=(1->1) epoch=3 ops_rc=704711 ops_dc=131 ops_tcp=0 downgrades=1 upgrades=1 pre_retx=0 post_skip=1 rev_cas=234947 rev_max_gap_us=16130

@@ -269,7 +269,10 @@ void ServerRegionTable::RecordLogEntryLocked(uint64_t channel_id, uint32_t imm_t
 
 InflightTracker::InflightTracker(size_t capacity) : slots_(capacity > 0 ? capacity : kDefaultLogSlots) {}
 
-bool InflightTracker::Begin(const OpDesc& op, uint16_t* slot_out, uint16_t* timestamp_out) {
+bool InflightTracker::Begin(const OpDesc& op,
+                            uint16_t* slot_out,
+                            uint16_t* timestamp_out,
+                            bool snapshot_payload) {
     if (slot_out == nullptr || timestamp_out == nullptr) {
         return false;
     }
@@ -283,11 +286,12 @@ bool InflightTracker::Begin(const OpDesc& op, uint16_t* slot_out, uint16_t* time
             rec.slot = static_cast<uint16_t>(idx);
             rec.time_stamp = NextTimestampLocked();
             rec.op = op;
-            if (op.op == OpType::kWrite && op.semantics == OpSemantics::kExactlyOnce &&
-                op.local_buf != nullptr && op.length > 0) {
+            if (snapshot_payload && op.op == OpType::kWrite &&
+                op.semantics == OpSemantics::kExactlyOnce && op.local_buf != nullptr &&
+                op.length > 0) {
                 rec.write_snapshot.resize(op.length);
                 std::memcpy(rec.write_snapshot.data(), op.local_buf, op.length);
-            } else {
+            } else if (!rec.write_snapshot.empty()) {
                 rec.write_snapshot.clear();
             }
             cursor_ = (idx + 1) % n;
@@ -304,7 +308,9 @@ void InflightTracker::Complete(uint16_t slot) {
     std::lock_guard<std::mutex> lock(mu_);
     if (slot < slots_.size() && slots_[slot].active) {
         slots_[slot].active = false;
-        slots_[slot].write_snapshot.clear();
+        if (!slots_[slot].write_snapshot.empty()) {
+            slots_[slot].write_snapshot.clear();
+        }
         if (active_count_ > 0) {
             --active_count_;
         }

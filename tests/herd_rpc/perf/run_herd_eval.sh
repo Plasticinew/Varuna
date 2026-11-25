@@ -16,31 +16,32 @@ IP=10.10.1.3
 PORT=18515
 DEV=mlx5_2
 BACKUP=mlx5_3
+MN_SSH=${MN_SSH:-node-1.x1aoyang-326955.adslremotememory-pg0.utah.cloudlab.us}
 
 mkdir -p "${LOG}"
 if [[ ! -f "${ROOT}/tests/herd_rpc/build/CMakeCache.txt" ]]; then
   cmake -S "${ROOT}/tests/herd_rpc" -B "${ROOT}/tests/herd_rpc/build" -DCMAKE_BUILD_TYPE=Release
 fi
-cmake --build "${ROOT}/tests/herd_rpc/build" -j"$(nproc)" --target herd_rpc_bench
+cmake --build "${ROOT}/tests/herd_rpc/build" -j"$(nproc)" --target herd_rpc_bench herd_rpc_test
 
 start_server() {
   local backup_dev=$1
-  ssh -o BatchMode=yes node-1 'pkill -x herd_rpc_bench >/dev/null 2>&1 || true; sleep 0.3; rm -f /tmp/herd_rpc_bench'
-  scp -q "${BIN}" node-1:/tmp/herd_rpc_bench
-  ssh -o BatchMode=yes node-1 "chmod +x /tmp/herd_rpc_bench; ulimit -l unlimited; nohup /tmp/herd_rpc_bench server ${IP} ${PORT} ${DEV} ${backup_dev} >/tmp/herd_bench_server.log 2>&1 </dev/null &"
+  ssh -o BatchMode=yes "${MN_SSH}" 'pkill -x herd_rpc_bench >/dev/null 2>&1 || true; sleep 0.3; rm -f /tmp/herd_rpc_bench'
+  scp -q "${BIN}" "${MN_SSH}:/tmp/herd_rpc_bench"
+  ssh -o BatchMode=yes "${MN_SSH}" "chmod +x /tmp/herd_rpc_bench; ulimit -l unlimited; nohup /tmp/herd_rpc_bench server ${IP} ${PORT} ${DEV} ${backup_dev} >/tmp/herd_bench_server.log 2>&1 </dev/null &"
   local i
   for i in $(seq 1 30); do
-    if ssh -o BatchMode=yes node-1 'grep -q listening /tmp/herd_bench_server.log'; then
+    if ssh -o BatchMode=yes "${MN_SSH}" 'grep -q listening /tmp/herd_bench_server.log'; then
       return 0
     fi
     sleep 0.2
   done
-  ssh -o BatchMode=yes node-1 'cat /tmp/herd_bench_server.log' >&2 || true
+  ssh -o BatchMode=yes "${MN_SSH}" 'cat /tmp/herd_bench_server.log' >&2 || true
   return 1
 }
 
 stop_server() {
-  ssh -o BatchMode=yes node-1 'pkill -x herd_rpc_bench >/dev/null 2>&1 || true' || true
+  ssh -o BatchMode=yes "${MN_SSH}" 'pkill -x herd_rpc_bench >/dev/null 2>&1 || true' || true
 }
 trap stop_server EXIT
 
@@ -71,7 +72,7 @@ for mode in varuna rc_rebuild; do
   for run in $(seq 1 "${TIMELINE_RUNS}"); do
     start_server "${BACKUP}"
     echo "TIMELINE_RUN ${run} MODE ${mode}" | tee -a "${LOG}/timeline.log"
-    "${BIN}" timeline "${IP}" "${PORT}" "${DEV}" 20 8 "${BACKUP}" "${mode}" | tee -a "${LOG}/timeline.log"
+    "${BIN}" timeline "${IP}" "${PORT}" "${DEV}" 30 8 "${BACKUP}" "${mode}" | tee -a "${LOG}/timeline.log"
     stop_server
   done
 done

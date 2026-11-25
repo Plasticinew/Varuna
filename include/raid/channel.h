@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -19,17 +20,39 @@
 
 namespace raid {
 
+namespace core {
+class Node;
+class LogicalQueue;
+}  // namespace core
+
 // Fault-tolerant, transport-agnostic RMA channel.
 //
-// Automatically manages:
-//   - Tiered downgrade: RDMA (RC / DC) -> TCP when RDMA fails or degrades.
-//   - R-AID failure-type-aware recovery: fetches responder completion log via the
-//     surviving transport (even TCP!) to separate pre-failure vs post-failure ops,
-//     guaranteeing Exactly-Once semantics for non-idempotent writes and atomics.
-//   - Background probing + Quiesce Barrier upgrade: safely drains all in-flight TCP
-//     operations and advances the channel epoch before switching traffic back to RDMA.
+// Supports two seamless execution modes under one unified API:
+//   1. Native Bilateral Core Mode (`core::LogicalQueue`): zero-rdma_cm multi-NIC Pure-Verbs RC
+//      with optional pluggable DCQP bridging (`DcBridgePlugin`), multi-subflow `TcpBond` L2
+//      fallback, bilateral `< 1 ms` NIC fault push, and Quiesce Barrier Sticky auto-upgrade.
+//   2. Pluggable `TransportBackend` Mode: standalone TCP-only client/server channels and
+//      deterministic fault-injecting unit tests.
 class Channel {
 public:
+    struct SwitchSink {
+        std::atomic<TransportKind> active_transport{TransportKind::kNone};
+        mutable std::mutex cb_mu;
+        SwitchCallback switch_cb;
+
+        void Invoke(const TransportSwitchEvent& ev) {
+            active_transport.store(ev.to, std::memory_order_release);
+            SwitchCallback cb;
+            {
+                std::lock_guard<std::mutex> lock(cb_mu);
+                cb = switch_cb;
+            }
+            if (cb) {
+                cb(ev);
+            }
+        }
+    };
+
     Channel(uint64_t channel_id,
             std::unique_ptr<TransportBackend> rdma_backend,
             std::unique_ptr<TransportBackend> tcp_backend,
@@ -39,6 +62,14 @@ public:
             PathHealthMonitor::ClockFn clock_fn = []() {
                 return PathHealthMonitor::Clock::now();
             });
+
+    Channel(uint64_t channel_id,
+            core::Node* core_node,
+            std::shared_ptr<core::LogicalQueue> core_queue,
+            TransportPolicy policy,
+            HealthConfig health_cfg,
+            SwitchCallback switch_cb = nullptr,
+            std::function<void(uint64_t)> on_close = nullptr);
 
     ~Channel();
 
@@ -80,6 +111,7 @@ public:
     // ==================== Control & Observability ====================
     uint64_t channel_id() const { return channel_id_; }
     TransportKind CurrentTransport() const;
+    bool CurrentRdmaPath(int16_t* local_nic_out, int16_t* remote_nic_out) const;
     TransportPolicy Policy() const;
     Status SetPolicy(TransportPolicy policy);
     void SetBlindRetransmit(bool enabled);
@@ -88,6 +120,9 @@ public:
 
     // Manually trigger one health probe / upgrade check (useful for deterministic tests).
     bool RunProbeCycleOnce();
+
+    std::shared_ptr<core::LogicalQueue> CoreQueue() const { return core_queue_; }
+    std::shared_ptr<SwitchSink> GetSwitchSink() const { return switch_sink_; }
 
 private:
     Status ExecuteOpInternal(const OpDesc& op,
@@ -122,6 +157,10 @@ private:
     };
 
     const uint64_t channel_id_;
+    core::Node* core_node_ = nullptr;
+    std::shared_ptr<core::LogicalQueue> core_queue_;
+    std::function<void(uint64_t)> on_close_;
+
     std::unique_ptr<TransportBackend> rdma_backend_;
     std::unique_ptr<TransportBackend> tcp_backend_;
 
@@ -131,10 +170,10 @@ private:
 
     std::atomic<TransportPolicy> policy_;
     std::atomic<bool> blind_retransmit_{false};
-    std::atomic<TransportKind> active_transport_{TransportKind::kNone};
+    std::shared_ptr<SwitchSink> switch_sink_;
     std::atomic<uint64_t> epoch_{1};
 
-    // Quiesce barrier synchronization for safe TCP -> RDMA upgrade.
+    // Quiesce barrier synchronization for standalone TransportBackend mode.
     mutable std::mutex gate_mu_;
     std::condition_variable gate_cv_;
     bool switching_ = false;
@@ -147,10 +186,6 @@ private:
     mutable std::mutex cq_mu_;
     std::condition_variable cq_cv_;
     std::deque<Completion> completions_;
-
-    // Callback & stats.
-    mutable std::mutex cb_mu_;
-    SwitchCallback switch_cb_;
 
     std::atomic<uint64_t> stat_ops_rdma_rc_{0};
     std::atomic<uint64_t> stat_ops_rdma_dc_{0};

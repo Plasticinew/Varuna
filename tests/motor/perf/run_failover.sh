@@ -16,7 +16,7 @@ ROOT=/users/X1aoyang/Varuna
 MOTOR=${ROOT}/tests/motor
 OUT=${MOTOR}/perf
 LOG=${OUT}/logs
-MN_HOST=node-1
+MN_HOST=${MN_HOST:-node-1.x1aoyang-326955.adslremotememory-pg0.utah.cloudlab.us}
 XMIT=/sys/class/infiniband/mlx5_2/ports/1/counters/port_xmit_data
 TPCC=${MOTOR}/config/tpcc_config.json
 CN=${MOTOR}/config/cn_config.json
@@ -27,7 +27,8 @@ cp "${TPCC}" "${BAK}/tpcc_config.json"
 cp "${CN}" "${BAK}/cn_config.json"
 
 restore_all() {
-  sudo ip link set ens1f0 up >/dev/null 2>&1 || true
+  sudo -n ip link set ens1f0 up >/dev/null 2>&1 || true
+  sudo -n ip route replace 10.10.1.3/32 dev ens1f0 src 10.10.1.1 >/dev/null 2>&1 || true
   local i
   for i in $(seq 1 40); do
     if ibstat mlx5_2 2>/dev/null | grep -q "State: Active"; then
@@ -93,7 +94,8 @@ start_mn() {
 }
 
 link_up() {
-  sudo ip link set ens1f0 up
+  sudo -n ip link set ens1f0 up
+  sudo -n ip route replace 10.10.1.3/32 dev ens1f0 src 10.10.1.1 >/dev/null 2>&1 || true
   local i
   for i in $(seq 1 40); do
     if ibstat mlx5_2 | grep -q "State: Active"; then

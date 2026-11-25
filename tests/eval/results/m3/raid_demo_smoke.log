@@ -1,0 +1,2 @@
+[R-AID Client] connected, active transport = RDMA_RC
+[R-AID Client] CAS old=100 read_back=200 active=RDMA_RC rdma_ops=3 tcp_ops=0 downgrades=0 upgrades=0

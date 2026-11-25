@@ -310,3 +310,16 @@ Motor 在 2 到 16 线程上，R-AID 快路径相对 Native 的吞吐配对差�
 - 跨全部 24 次硬件 CAS 断链，共观测到 **11 / 24 = 45.8%** 落入 **Post-Failure**（请求已在对端 RNIC 提交，仅 ACK 在断链时丢失，与 RTT 返回段占比吻合）。
 - 当连接存在 \(W\) 个异步在途写/原子操作时，盲目全量重传在单次降级中至少发生 1 次语义错误的概率按 \(1 - (1 - p_{\text{post}})^W\) 快速上升：**\(W=4\) 达 91.4%，\(W=8\) 达 99.3%，\(W=16\) 达 99.99%**；而 R-AID 经由 TCP 读取远端 `qp_info` 完成日志与 2-phase CAS 状态，在全部真机测试中保持 **0.0%** 出错率。
 
+## 11. 零 `rdma_cm` 双端对称多卡核心（`raid::core`）与全栈迁移归档
+
+为彻底消除旧版 `zQP` 对单向 Client-Server `rdma_cm` 建链、`tbb` 依赖及对端网卡宕机 1.5–1.9 s 硬件重试黑洞的限制，我们在 `include/raid/core/` 与 `source/raid/core/` 下完成了双端对称运行时 `raid::core`（设计详见 `docs/design/bilateral-multi-nic.md`），并将上层 `raid::Engine`/`Channel`、`raid_micro`、`HERD` 与 `Motor` 全量迁移至 `raid::core`（零 `libzQP.a`、零 `librdmacm`、零 `libtbb`）：
+
+1. **建链扩展性与双端毫秒级故障接管（`results/m3/`，`run_m3_eval.sh`）**
+   - **零 `rdma_cm` 批量建链**：纯 `libibverbs` + `TcpBond` 带外 `kQpOpenReq` 单次往返批量建链，512 条全双工 RC QP 建链耗时远低于传统 `rdma_cm` 串行握手，且彻底突破 CM `private_data` 字节上限。
+   - **双端主动通告与对称围栏（Bilateral Fencing）**：对端主网卡 `ens1f0` 物理断链时，由本地 `NicMonitor` 捕获并通过存活 subflow 推送 `kNicEvent` + `kQpFence`，恢复间隔从单向架构的 **1.42–1.90 s** 压缩至 **4.30 ms**（提速逾 **320×**）；512 条并发队列在 `DcBridgePlugin`（`mlx5dv` DCI 池 + DCT）辅助下 P50 切换延迟仅 **3.17 ms**。
+2. **全量工作负载在 `raid::core` 上的实机复核（`10.10.1.0/24` 实验网口）**
+   - **`raid_micro`（5 轮，`results/multi/raid_micro.csv`）**：8B 单并发 `READ` P50 **4.068 µs**（Native `3.957 µs`，`+111 ns`），`WRITE`（含 `WRITE_WITH_IMM` 完成见证）P50 **4.028 µs**（Native `3.887 µs`，`+141 ns`），单门铃链式 `FAA` P50 **4.889 µs**，2-RTT 二阶段 `CAS(0->0)` P50 **9.088 µs**；`batch=16` 大包零拷贝读写在 256 KiB–1 MiB 达 **23.04–23.11 Gbps**（原生 `23.07–23.12 Gbps`，**99.9%**）。
+   - **`HERD` RPC（5 轮，`tests/herd_rpc/perf/`）**：`depth=1` 稳态 **240.81 kops**（原生 `246.12 kops`，**97.8%**，P50 仅 `+80 ns`）；3,200 次并发故障注入请求 **3200 / 3200（100%）** 精确一次完成（0 重复、0 丢失）；三阶段切换中位恢复延迟 **2.66 ms**（较 `rc_rebuild` `7.78 ms` 快 **2.9×**）。
+   - **`Motor` TPC-C（双节点实测）**：稳态 16 线程提交吞吐 **33.73 ktps**（原生 `35.20 ktps`，**95.8%**）；主网口断链注入下快路径（`83.5 µs` 选择性恢复）与 `RAID_SLOW_PATH=1` 二阶段 CAS（`74.6 µs` 选择性恢复）均通过全库 `TPCC_CHECK pass=1` 一致性校验。
+
+

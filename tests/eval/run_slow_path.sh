@@ -16,6 +16,7 @@ SLOW_CSV=${MULTI}/motor_tpcc_slow.csv
 FAST_CSV=${MULTI}/motor_tpcc_fast_paired.csv
 FAIL_CSV=${MULTI}/motor_failover_slow.csv
 LOG=${MULTI}/logs
+MN=${MN:-node-1.x1aoyang-326955.adslremotememory-pg0.utah.cloudlab.us}
 
 mkdir -p "${MULTI}" "${LOG}"
 
@@ -23,7 +24,7 @@ BAK=$(mktemp -d)
 cp "${MOTOR}/config/tpcc_config.json" "${BAK}/tpcc_config.json"
 cleanup() {
   cp "${BAK}/tpcc_config.json" "${MOTOR}/config/tpcc_config.json"
-  scp -q "${MOTOR}/config/tpcc_config.json" node-1:"${MOTOR}/config/tpcc_config.json" || true
+  scp -q "${MOTOR}/config/tpcc_config.json" "${MN}:${MOTOR}/config/tpcc_config.json" || true
   rm -rf "${BAK}"
 }
 trap cleanup EXIT
@@ -89,7 +90,7 @@ PY
 
 wait_link
 phase build
-cmake --build "${ROOT}/build" -j"$(nproc)" --target zQP
+cmake --build "${ROOT}/build" -j"$(nproc)" --target raid
 make -C "${MOTOR}/build-varuna" -j"$(nproc)" run
 make -C "${MOTOR}/build-varuna-probe" -j"$(nproc)" run
 

@@ -12,7 +12,7 @@ ROOT=/users/X1aoyang/Varuna
 EVAL=${ROOT}/tests/eval
 MOTOR=${ROOT}/tests/motor
 MULTI=${EVAL}/results/multi
-MN=node-1
+MN=${MN:-node-1.x1aoyang-326955.adslremotememory-pg0.utah.cloudlab.us}
 
 mkdir -p "${MULTI}/logs" "${MULTI}/timelines"
 

@@ -118,7 +118,10 @@ public:
 
     // Reserve a slot and non-zero 14-bit timestamp for an outgoing operation.
     // Returns false only if all slots are currently occupied.
-    bool Begin(const OpDesc& op, uint16_t* slot_out, uint16_t* timestamp_out);
+    bool Begin(const OpDesc& op,
+               uint16_t* slot_out,
+               uint16_t* timestamp_out,
+               bool snapshot_payload = false);
 
     // Mark a slot completed on the normal path.
     void Complete(uint16_t slot);

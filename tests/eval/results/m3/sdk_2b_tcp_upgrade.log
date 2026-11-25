@@ -1,0 +1,11 @@
+[SDK_NODE 0] started rdma=1 dc_plugin=0 routing=strict dc_policy=disabled
+[SDK_CLIENT_CONNECTED] transport=RDMA_RC path=(0->0)
+[SDK_EVENT node=0] epoch=2 RDMA_RC(0->0) => RDMA_RC(1->1) lat_us=4003 reason=remote_nic_down_push
+[SDK_EVENT node=0] epoch=3 RDMA_RC(1->1) => TCP(-1->-1) lat_us=3 reason=remote_nic_down_push->tcp_fallback
+[SDK_EVENT node=0] epoch=4 TCP(-1->-1) => RDMA_RC(1->1) lat_us=2029 reason=auto_rebalance
+[SDK_SUMMARY node=0] active=RDMA_RC path=(1->1) epoch=4 cas_ok=256265 writes_ok=256265 max_gap_us=6291 ops_rc=718885 ops_dc=0 ops_tcp=49912 downgrades=2 upgrades=1 pre_retx=1 post_skip=0
+[SDK_NODE 1] started rdma=1 dc_plugin=0 routing=strict dc_policy=disabled
+[SDK_EVENT node=1] epoch=2 RDMA_RC(0->0) => RDMA_RC(1->1) lat_us=0 reason=peer_qp_open
+[SDK_EVENT node=1] epoch=3 RDMA_RC(1->1) => TCP(-1->-1) lat_us=200084 reason=local_nic_down:ibv_gid_change->tcp_fallback
+[SDK_EVENT node=1] epoch=4 TCP(-1->-1) => RDMA_RC(1->1) lat_us=0 reason=peer_rebalance_rc
+[SDK_SUMMARY node=1] active=RDMA_RC path=(1->1) epoch=4 ops_rc=0 ops_dc=0 ops_tcp=0 downgrades=2 upgrades=1 pre_retx=0 post_skip=0 rev_cas=0 rev_max_gap_us=0

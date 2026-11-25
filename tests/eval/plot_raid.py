@@ -692,7 +692,8 @@ def fig_herd_correct():
     fig, ax = plt.subplots(figsize=(6.2, 2.55))
     draw_stacked_bars(ax, [lbl for _, lbl in order], parts, dots=exact_dots, top_labels=top_labels)
     ax.set_ylabel("In-flight RPCs (%)")
-    ax.set_title("HERD RPC recovery (5 runs × 640 mixed pre/post-failure requests)", loc="left", pad=18)
+    n_cruns = len(rows_of(rows, system="herd_varuna"))
+    ax.set_title(f"HERD RPC recovery ({n_cruns} runs × 640 mixed pre/post-failure requests)", loc="left", pad=18)
     ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=len(parts), handlelength=1.4)
     finish(fig, "fig-herd-correct")
 
@@ -728,7 +729,7 @@ def fig_herd_recovery():
         hatches = ["///"]
     draw_one_each(axes[0], labels, groups, colors, hatches)
     axes[0].set_ylabel("Recovery time (ms)")
-    axes[0].set_title("(a) Recovery latency (5 runs)", loc="left", pad=4)
+    axes[0].set_title(f"(a) Recovery latency ({len(varuna_meta)} runs)", loc="left", pad=4)
     y_from_zero(axes[0], groups, 1.35)
     samples = [dist(g) for g in groups]
     annotate_bars(axes[0], np.arange(len(labels), dtype=float), samples, fmt="{:.2f} ms", pad_frac=0.04)

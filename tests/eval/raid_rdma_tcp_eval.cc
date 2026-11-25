@@ -19,7 +19,6 @@
 #include <vector>
 
 #include "raid/raid.h"
-#include "zQP.h"
 
 namespace {
 
@@ -77,7 +76,15 @@ int SetLink(const std::string& ifname, bool up) {
         return -1;
     }
     std::string cmd = "sudo -n ip link set " + ifname + (up ? " up" : " down");
-    return std::system(cmd.c_str());
+    int rc = std::system(cmd.c_str());
+    if (up) {
+        if (ifname == "ens1f0") {
+            if (std::system("sudo -n ip route replace 10.10.1.3/32 dev ens1f0 src 10.10.1.1 >/dev/null 2>&1") != 0) {}
+        } else if (ifname == "ens1f1") {
+            if (std::system("sudo -n ip route replace 10.10.1.4/32 dev ens1f1 src 10.10.1.2 >/dev/null 2>&1") != 0) {}
+        }
+    }
+    return rc;
 }
 
 // ==================== Mode 1: Server ====================
@@ -96,6 +103,10 @@ int RunServer(int argc, char** argv) {
     cfg.enable_rdma = !rdma_cfg.empty() && rdma_cfg != "none";
     if (cfg.enable_rdma) {
         cfg.rdma_config_file = rdma_cfg;
+    }
+    if (argc >= 6 && std::string(argv[5]) == "--hold-dc") {
+        cfg.dc_policy = raid::DcBridgePolicy::kAlways;
+        cfg.dc_enable_bg_rc_rebuild = false;
     }
 
     std::unique_ptr<raid::Engine> engine;
@@ -727,6 +738,8 @@ int RunTimeline3(int argc, char** argv) {
     cfg.enable_tcp = true;
     cfg.rdma_config_file = rdma_cfg;
     cfg.default_policy = raid::TransportPolicy::kAuto;
+    cfg.dc_policy = raid::DcBridgePolicy::kAlways;
+    cfg.dc_enable_bg_rc_rebuild = false;  // Hold L1 RDMA_DC plateau until Phase 2 fault!
     cfg.health.initial_cooldown_ms = 200;
     cfg.health.max_cooldown_ms = 1000;
     cfg.health.probe_interval_ms = 250;

@@ -1,19 +1,6 @@
-DCT mlx5_2 gid_index=3 gid=0000000000000000:01010a0affff0000 dct_num=12010
-QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=12338
-  target[0] ip=10.10.1.3 port=1145 dct=5802 lid=0 ah=0x5624b02dd900
-DCQP bind dci=0
-QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=6511
-  target[0] ip=10.10.1.3 port=1145 dct=5802 lid=0 ah=0x5624b02a3e60
 [Timeline] Connected! Initial transport=RDMA_RC
-[EVENT t=2022.3ms] fault_inject ens1f0 -> DOWN epoch=1 (rdma_nic_down)
-Start switch on device 0 at time 1795522157943161840
-No healthy backup NIC from device 0, stay on current path
-recovery_transport=RC device=0 rc_ready=1
-RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795522157943298597 fail=1
-[EVENT t=3769.9ms] transport_switch RDMA_RC -> TCP epoch=2 (rdma_error:TransportError: R-AID z_write failed)
-[EVENT t=11457.8ms] link_restore ens1f0 -> UP epoch=2 (rdma_nic_up)
-DCQP bind dci=1
-QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=1 reused_route=0 connect_us=10839
-  target[0] ip=10.10.1.3 port=1145 dct=5802 lid=0 ah=0x7f3dd0062910
-[EVENT t=14591.1ms] transport_switch TCP -> RDMA_RC epoch=3 (rdma_probe_recovered)
-[Timeline Summary] total_ops=854102 errors=0 verify_mismatches=0 ops_rdma_rc=726697 ops_rdma_dc=0 ops_tcp=144487 downgrades=1 upgrades=1 probes_sent=38 probes_ok=3 final_transport=RDMA_RC
+[EVENT t=2011.2ms] fault_inject ens1f0 -> DOWN epoch=1 (rdma_nic_down)
+[EVENT t=2027.3ms] transport_switch RDMA_RC -> TCP epoch=2 (local_nic_down:gid_poll->tcp_fallback)
+[EVENT t=11767.2ms] link_restore ens1f0 -> UP epoch=2 (rdma_nic_up)
+[EVENT t=15953.1ms] transport_switch TCP -> RDMA_RC epoch=3 (auto_rebalance)
+[Timeline Summary] total_ops=866528 errors=0 verify_mismatches=0 ops_rdma_rc=745375 ops_rdma_dc=0 ops_tcp=138483 downgrades=1 upgrades=1 probes_sent=3 probes_ok=3 final_transport=RDMA_RC

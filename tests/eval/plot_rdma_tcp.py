@@ -144,12 +144,14 @@ def plot_steady() -> Path:
 
 def plot_timeline() -> Path:
     ts, mbps, p50s, transports = [], [], [], []
+    total_ops = 0
     with (RES / "timeline.csv").open() as f:
         for r in csv.DictReader(f):
             ts.append(float(r["t_ms"]) / 1000.0)
             mbps.append(float(r["mbps"]))
             p50s.append(float(r["p50_us"]))
             transports.append(r["transport"])
+            total_ops += int(r["ops"])
 
     events = {}
     with (RES / "timeline_events.csv").open() as f:
@@ -190,13 +192,16 @@ def plot_timeline() -> Path:
     ax1.fill_between(t_arr, 0, mbps_arr, where=is_tcp, color=C_TCP100, alpha=0.35, interpolate=False)
 
     ax1.set_ylabel("Throughput (MB/s)")
-    ax1.set_ylim(0, 760)
+    ax1.set_ylim(0, max(760.0, float(np.max(mbps_arr)) * 1.15))
     ax1.set_title("R-AID Live RDMA Outage: Automatic RDMA → TCP Downgrade & Zero-Stall TCP → RDMA Upgrade\n"
-                  "(Experimental 100GbE NICs only: ens1f0 RDMA + ens1f1 TCP; 854,102 verified 4KB writes, 0 errors)", fontsize=11.2, fontweight="bold")
+                  f"(Experimental 100GbE NICs only: ens1f0 RDMA + ens1f1 TCP; {total_ops:,} verified 4KB writes, 0 errors)", fontsize=11.2, fontweight="bold")
 
-    ax1.annotate("1) RDMA NIC DOWN\n(ens1f0)", xy=(t_down, 650), xytext=(t_down + 0.18, 665),
+    dg_dt = t_to_tcp - t_down
+    dg_str = f"+{dg_dt * 1000.0:.1f} ms" if dg_dt < 0.5 else f"+{dg_dt:.2f}s"
+    ax1.annotate("1) RDMA NIC DOWN\n(ens1f0)", xy=(t_down, 620), xytext=(max(0.15, t_down - 1.75), 650),
+                 arrowprops=dict(arrowstyle="->", color="#B22222", lw=1.1),
                  fontsize=8.5, color="#B22222", fontweight="bold")
-    ax1.annotate(f"2) Auto Downgrade\nRDMA → TCP (ens1f1)\n(+{t_to_tcp - t_down:.2f}s)", xy=(t_to_tcp, 58), xytext=(t_to_tcp + 0.45, 250),
+    ax1.annotate(f"2) Auto Downgrade\nRDMA → TCP (ens1f1)\n({dg_str})", xy=(t_to_tcp, 58), xytext=(t_to_tcp + 0.55, 250),
                  arrowprops=dict(arrowstyle="->", color=C_TCP100, lw=1.2),
                  fontsize=8.5, color=C_TCP100, fontweight="bold")
     ax1.annotate("3) RDMA NIC UP\n(ens1f0 restored)", xy=(t_up, 55), xytext=(t_up - 1.9, 340),
@@ -234,12 +239,14 @@ def plot_timeline3() -> Path | None:
         return None
 
     ts, mbps, p50s, transports = [], [], [], []
+    total_ops3 = 0
     with tf.open() as f:
         for r in csv.DictReader(f):
             ts.append(float(r["t_ms"]) / 1000.0)
             mbps.append(float(r["mbps"]))
             p50s.append(float(r["p50_us"]))
             transports.append(r["transport"])
+            total_ops3 += int(r["ops"])
 
     ev_list = []
     with ef.open() as f:
@@ -287,27 +294,32 @@ def plot_timeline3() -> Path | None:
     ax1.fill_between(t_arr, 0, mbps_arr, where=(tr_arr == "RDMA_DC"), color=C_DC, alpha=0.32, interpolate=False)
     ax1.fill_between(t_arr, 0, mbps_arr, where=(tr_arr == "TCP"), color=C_TCP100, alpha=0.35, interpolate=False)
 
+    dc_mbps = float(np.median(mbps_arr[tr_arr == "RDMA_DC"])) if np.any(tr_arr == "RDMA_DC") else 375.0
+    tcp_mbps = float(np.median(mbps_arr[tr_arr == "TCP"])) if np.any(tr_arr == "TCP") else 55.0
+    dc_p50 = float(np.median(p50_arr[(tr_arr == "RDMA_DC") & (p50_arr > 0)])) if np.any((tr_arr == "RDMA_DC") & (p50_arr > 0)) else 10.7
+
     ax1.set_ylabel("Throughput (MB/s)")
-    ax1.set_ylim(0, 770)
+    ax1.set_ylim(0, max(770.0, float(np.max(mbps_arr)) * 1.15))
     ax1.set_title("R-AID Full 3-Tier Degradation & Auto-Upgrade on Experimental 100GbE NICs Only\n"
-                  "Tier 0 RDMA_RC (ens1f0) → Tier 1 RDMA_DC (ens1f1) → Tier 2 TCP (ens1f1) → RDMA_RC (1,268,226 verified 4KB writes, 0 errors)",
+                  f"Tier 0 RDMA_RC (ens1f0) → Tier 1 RDMA_DC (ens1f1) → Tier 2 TCP (ens1f1) → RDMA_RC ({total_ops3:,} verified 4KB writes, 0 errors)",
                   fontsize=11.0, fontweight="bold")
 
-    ax1.annotate("1) ens1f0 DOWN", xy=(t_nic0_down, 660), xytext=(t_nic0_down + 0.15, 690),
-                 fontsize=8.3, color="#B22222", fontweight="bold")
-    ax1.annotate("2) L1 Failover\nRDMA_RC → RDMA_DC\n(375 MB/s)", xy=(t_to_dc + 0.6, 375), xytext=(t_to_dc + 0.55, 505),
-                 arrowprops=dict(arrowstyle="->", color="#996300", lw=1.1),
-                 fontsize=8.3, color="#996300", fontweight="bold")
-    ax1.annotate("3) ens1f1 RoCE\nGID Removed", xy=(t_roce_down, 375), xytext=(t_roce_down + 0.2, 585),
+    ax1.annotate("1) ens1f0 DOWN", xy=(t_nic0_down, 620), xytext=(max(0.15, t_nic0_down - 1.65), 680),
                  arrowprops=dict(arrowstyle="->", color="#B22222", lw=1.1),
                  fontsize=8.3, color="#B22222", fontweight="bold")
-    ax1.annotate("4) L2 Downgrade\nRDMA_DC → TCP\n(74 MB/s)", xy=(t_to_tcp, 74), xytext=(t_to_tcp + 0.25, 255),
+    ax1.annotate(f"2) L1 Failover\nRDMA_RC → RDMA_DC\n({dc_mbps:.0f} MB/s)", xy=((t_to_dc + t_roce_down) / 2.0, dc_mbps), xytext=(t_to_dc + 0.35, min(680.0, dc_mbps + 145.0)),
+                 arrowprops=dict(arrowstyle="->", color="#996300", lw=1.1),
+                 fontsize=8.3, color="#996300", fontweight="bold")
+    ax1.annotate("3) ens1f1 RoCE\nGID Removed", xy=(t_roce_down, dc_mbps), xytext=(t_roce_down + 0.25, 585),
+                 arrowprops=dict(arrowstyle="->", color="#B22222", lw=1.1),
+                 fontsize=8.3, color="#B22222", fontweight="bold")
+    ax1.annotate(f"4) L2 Downgrade\nRDMA_DC → TCP\n({tcp_mbps:.0f} MB/s)", xy=(t_to_tcp + 0.4, tcp_mbps), xytext=(t_to_tcp + 0.45, 255),
                  arrowprops=dict(arrowstyle="->", color=C_TCP100, lw=1.1),
                  fontsize=8.3, color=C_TCP100, fontweight="bold")
-    ax1.annotate("5) RDMA Restored\n(ens1f0 + ens1f1)", xy=(t_restore, 74), xytext=(t_restore - 0.1, 410),
+    ax1.annotate("5) RDMA Restored\n(ens1f0 + ens1f1)", xy=(t_restore, tcp_mbps), xytext=(t_restore - 0.1, 410),
                  arrowprops=dict(arrowstyle="->", color="#1B7F4C", lw=1.1),
                  fontsize=8.3, color="#1B7F4C", fontweight="bold")
-    ax1.annotate("6) Auto Upgrade\nTCP → RDMA_RC\n(Zero-Stall)", xy=(t_to_rc, 655), xytext=(t_to_rc - 3.3, 560),
+    ax1.annotate("6) Auto Upgrade\nTCP → RDMA_RC\n(Zero-Stall)", xy=(t_to_rc, 625), xytext=(t_to_rc - 3.3, 560),
                  arrowprops=dict(arrowstyle="->", color=C_RDMA, lw=1.2),
                  fontsize=8.3, color=C_RDMA, fontweight="bold")
 
@@ -319,10 +331,10 @@ def plot_timeline3() -> Path | None:
     ax2.set_ylim(3.5, 180)
     ax2.set_xlim(0, max(t_arr) + 0.15)
 
-    ax2.text(1.0, 8.2, "RDMA_RC\n6.05 µs", color=C_RDMA, fontsize=8.3, fontweight="bold", ha="center", va="bottom")
-    ax2.text((t_to_dc + t_roce_down) / 2.0, 15.0, "L1 RDMA_DC\n10.72 µs", color="#996300", fontsize=8.3, fontweight="bold", ha="center", va="bottom")
-    ax2.text((t_to_tcp + t_to_rc) / 2.0, 108, "L2 TCP Fallback on ens1f1 (~55 µs, 0 errors)", color=C_TCP100, fontsize=8.6, fontweight="bold", ha="center")
-    ax2.text((t_to_rc + max(t_arr)) / 2.0, 8.2, "RDMA_RC\n6.05 µs", color=C_RDMA, fontsize=8.3, fontweight="bold", ha="center", va="bottom")
+    ax2.text(1.0, 8.2, "RDMA_RC\n~6.1 µs", color=C_RDMA, fontsize=8.3, fontweight="bold", ha="center", va="bottom")
+    ax2.text((t_to_dc + t_roce_down) / 2.0, max(12.0, dc_p50 * 1.35), f"L1 RDMA_DC\n{dc_p50:.2f} µs", color="#996300", fontsize=8.3, fontweight="bold", ha="center", va="bottom")
+    ax2.text((t_to_tcp + t_to_rc) / 2.0, 108, "L2 TCP Fallback on ens1f1 (~70 µs, 0 errors)", color=C_TCP100, fontsize=8.6, fontweight="bold", ha="center")
+    ax2.text((t_to_rc + max(t_arr)) / 2.0, 8.2, "RDMA_RC\n~6.1 µs", color=C_RDMA, fontsize=8.3, fontweight="bold", ha="center", va="bottom")
 
     fig.tight_layout()
     out_path = OUT / "rdma_tcp_timeline3.png"

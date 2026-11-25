@@ -13,7 +13,7 @@ ROOT=/users/X1aoyang/Varuna
 EVAL=${ROOT}/tests/eval
 CFG=${EVAL}/config
 OUT=${EVAL}/results/rdma_tcp
-MN=node-1
+MN=${MN:-node-1.x1aoyang-326955.adslremotememory-pg0.utah.cloudlab.us}
 
 RDMA_IP=10.10.1.3
 RDMA_PORT=1145
@@ -41,6 +41,8 @@ BIN=${ROOT}/build/source/raid_rdma_tcp_eval
 cleanup() {
   sudo -n ip link set "${IF0}" up >/dev/null 2>&1 || true
   sudo -n ip link set "${IF1}" up >/dev/null 2>&1 || true
+  sudo -n ip route replace 10.10.1.3/32 dev "${IF0}" src 10.10.1.1 >/dev/null 2>&1 || true
+  sudo -n ip route replace 10.10.1.4/32 dev "${IF1}" src 10.10.1.2 >/dev/null 2>&1 || true
   ssh -o BatchMode=yes "${MN}" 'pkill -f "[/]tmp/raid_rdma_tcp_eval" >/dev/null 2>&1 || true' || true
 }
 trap cleanup EXIT
@@ -58,6 +60,10 @@ echo "=== [0/4] Unit & Failure-Type-Aware Transport Tests ==="
 
 start_server() {
   local cfg_file=$1
+  sudo -n ip link set "${IF0}" up
+  sudo -n ip link set "${IF1}" up
+  sudo -n ip route replace 10.10.1.3/32 dev "${IF0}" src 10.10.1.1
+  sudo -n ip route replace 10.10.1.4/32 dev "${IF1}" src 10.10.1.2
   ssh -o BatchMode=yes "${MN}" 'pkill -f "[/]tmp/raid_rdma_tcp_eval" >/dev/null 2>&1 || true; pkill -x zServer >/dev/null 2>&1 || true'
   scp -q "${BIN}" "${MN}:/tmp/raid_rdma_tcp_eval"
   scp -q "${cfg_file}" "${MN}:/tmp/node1_eval.json"

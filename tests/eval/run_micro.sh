@@ -1,6 +1,7 @@
 #!/bin/bash
 # Steady-state Read/Write/CAS/FAA ping-pong, batched bandwidth, and
-# NCCL / batch / transaction / RPC patterns. Does not inject a link failure.
+# NCCL / batch / transaction / RPC patterns on `raid::core` vs raw-verbs RC.
+# Does not inject a link failure.
 #
 #   ./run_micro.sh
 
@@ -10,30 +11,33 @@ ROOT=/users/X1aoyang/Varuna
 EVAL=${ROOT}/tests/eval
 OUT=${EVAL}/results/multi
 LOG=${OUT}/logs
-MN=node-1
+MN=${MN:-node-1.x1aoyang-326955.adslremotememory-pg0.utah.cloudlab.us}
 CFG=${EVAL}/config
 TRIALS=${TRIALS:-10}
 
 mkdir -p "${LOG}"
 cmake -S "${ROOT}" -B "${ROOT}/build" -DCMAKE_BUILD_TYPE=Release
-cmake --build "${ROOT}/build" -j"$(nproc)" --target raid_micro zServer
+cmake --build "${ROOT}/build" -j"$(nproc)" --target raid_micro
 
 BIN=${ROOT}/build/source/raid_micro
-SERVER=${ROOT}/build/source/zServer
 
 ssh -o BatchMode=yes "${MN}" 'pkill -x zServer >/dev/null 2>&1 || true; pkill -x raid_micro >/dev/null 2>&1 || true'
-scp -q "${SERVER}" "${CFG}/node1.json" "${MN}:/tmp/"
-ssh -f -o BatchMode=yes "${MN}" 'chmod +x /tmp/zServer; ulimit -l unlimited; /tmp/zServer /tmp/node1.json >/tmp/zServer_raid_micro.log 2>&1'
+scp -q "${BIN}" "${CFG}/node1.json" "${MN}:/tmp/"
+ssh -f -o BatchMode=yes "${MN}" 'chmod +x /tmp/raid_micro; ulimit -l unlimited; /tmp/raid_micro --server /tmp/node1.json >/tmp/raid_micro_server.log 2>&1'
 
 cleanup() {
-  ssh -o BatchMode=yes "${MN}" 'pkill -x zServer >/dev/null 2>&1 || true' || true
+  ssh -o BatchMode=yes "${MN}" 'pkill -x raid_micro >/dev/null 2>&1 || true' || true
 }
 trap cleanup EXIT
 
-# rdma_cm listen does not show up as a TCP socket in ss. Give the DC pool time to come up.
-sleep 2
-if ! ssh -o BatchMode=yes "${MN}" 'pgrep -x zServer >/dev/null'; then
-  ssh -o BatchMode=yes "${MN}" 'cat /tmp/zServer_raid_micro.log' >&2 || true
+for _ in $(seq 1 50); do
+  if ssh -o BatchMode=yes "${MN}" 'grep -q "RAID_MICRO_SERVER_READY" /tmp/raid_micro_server.log 2>/dev/null'; then
+    break
+  fi
+  sleep 0.1
+done
+if ! ssh -o BatchMode=yes "${MN}" 'pgrep -x raid_micro >/dev/null && grep -q "RAID_MICRO_SERVER_READY" /tmp/raid_micro_server.log 2>/dev/null'; then
+  ssh -o BatchMode=yes "${MN}" 'cat /tmp/raid_micro_server.log' >&2 || true
   exit 1
 fi
 

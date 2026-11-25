@@ -38,6 +38,20 @@ enum class TransportPolicy : uint8_t {
     kForceTcp = 3,    // Always route over TCP (useful for baseline/testing).
 };
 
+// Pluggable 2D multi-NIC path selection & Sticky rebalance policy.
+enum class RoutingStrategy : uint8_t {
+    kPreferSameRail = 0,  // Default: prefer same rail, failover cross-rail, sticky rebalance.
+    kStrictRail = 1,      // Strict rail affinity (no cross-rail RDMA; failover directly to TcpBond).
+    kHashSpread = 2,      // Load-balance queues across all healthy 2D paths.
+};
+
+// Optional mlx5dv DCQP (DCT + pooled DCI) failover bridge policy.
+enum class DcBridgePolicy : uint8_t {
+    kDisabled = 0,         // Pure standard libibverbs OOB batched RC rebuild only.
+    kAutoByThreshold = 1,  // Bridge via DCQP when concurrent failing QPs > dc_qp_threshold.
+    kAlways = 2,           // Always bridge via DCQP first when available, then rebuild RC in background.
+};
+
 // R-AID fault-recovery semantics per operation.
 enum class OpSemantics : uint8_t {
     kIdempotent = 0,   // Safe to blindly replay on failure (zero completion-log overhead).
@@ -62,12 +76,21 @@ struct EndpointAddr {
     std::string host = "127.0.0.1";
     std::string tcp_host;    // Optional separate IP/host for TCP fallback (defaults to `host`).
     uint16_t tcp_port = 0;   // TCP RMA control & fallback port (0 = ephemeral on server).
-    uint16_t rdma_port = 0;  // RDMA CM port (0 = RDMA disabled for this endpoint).
+    uint16_t rdma_port = 0;  // Bilateral RDMA OOB seed port (0 = RDMA disabled for this endpoint).
 };
 
 struct RdmaDeviceSpec {
     std::string eth_name;
     std::string mlx_name;
+    std::string ip;
+    uint16_t port = 0;
+    uint16_t rail_id = 0xFFFFu;  // 0xFFFF = auto-assign sequential rail index (0, 1, ...).
+    uint8_t ib_port_num = 1;
+};
+
+struct TcpBindEndpoint {
+    int32_t nic_id = -1;
+    std::string ifname;
     std::string ip;
     uint16_t port = 0;
 };
@@ -86,12 +109,21 @@ struct HealthConfig {
 };
 
 struct EngineConfig {
-    uint16_t node_id = 0;
+    uint32_t node_id = 0;
     bool enable_rdma = true;
     bool enable_tcp = true;
     TransportPolicy default_policy = TransportPolicy::kAuto;
-    std::string rdma_config_file;  // Optional legacy R-AID node JSON config path.
+    RoutingStrategy routing_strategy = RoutingStrategy::kPreferSameRail;
+    DcBridgePolicy dc_policy = DcBridgePolicy::kAutoByThreshold;
+    uint32_t dc_qp_threshold = 16;           // Calibrated on ConnectX-5: pure RC <=16, DC >16.
+    uint32_t dc_pool_size = 8;
+    bool dc_enable_bg_rc_rebuild = true;     // Upgrade bridged RDMA_DC channels back to RDMA_RC in background.
+    uint32_t nic_poll_ms = 2;
+    uint8_t rc_ack_timeout = 14;             // ~67ms hardware RC ACK timeout.
+    bool disable_bilateral_push = false;     // Test-only ablation: disable OOB kNicEvent push.
+    std::string rdma_config_file;            // Optional R-AID node JSON config path.
     std::vector<RdmaDeviceSpec> rdma_devices;
+    std::vector<TcpBindEndpoint> tcp_binds;  // Optional explicit TcpBond control/RMA binds.
     HealthConfig health;
     uint32_t tcp_worker_threads = 4;
 };
@@ -140,6 +172,11 @@ struct TransportSwitchEvent {
     TransportKind to = TransportKind::kNone;
     uint64_t epoch = 0;
     std::string reason;
+    int16_t from_local_nic = -1;
+    int16_t from_remote_nic = -1;
+    int16_t to_local_nic = -1;
+    int16_t to_remote_nic = -1;
+    uint64_t switch_latency_us = 0;
 };
 
 using SwitchCallback = std::function<void(const TransportSwitchEvent&)>;

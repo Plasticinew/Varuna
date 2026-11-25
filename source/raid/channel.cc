@@ -3,7 +3,27 @@
 #include <chrono>
 #include <cstring>
 
+#include "raid/core/node.h"
+
 namespace raid {
+
+namespace {
+
+TransportKind ToTransportKind(core::TransportTier tier) {
+    switch (tier) {
+        case core::TransportTier::kNone:
+            return TransportKind::kNone;
+        case core::TransportTier::kRdmaRc:
+            return TransportKind::kRdmaRc;
+        case core::TransportTier::kRdmaDc:
+            return TransportKind::kRdmaDc;
+        case core::TransportTier::kTcp:
+            return TransportKind::kTcp;
+    }
+    return TransportKind::kNone;
+}
+
+}  // namespace
 
 // ==================== Channel::InflightGate ====================
 
@@ -39,16 +59,61 @@ Channel::Channel(uint64_t channel_id,
       rdma_health_(health_cfg, std::move(clock_fn)),
       policy_(policy),
       blind_retransmit_(health_cfg.blind_retransmit),
-      switch_cb_(std::move(switch_cb)) {}
+      switch_sink_(std::make_shared<SwitchSink>()) {
+    switch_sink_->switch_cb = std::move(switch_cb);
+}
+
+Channel::Channel(uint64_t channel_id,
+                 core::Node* core_node,
+                 std::shared_ptr<core::LogicalQueue> core_queue,
+                 TransportPolicy policy,
+                 HealthConfig health_cfg,
+                 SwitchCallback switch_cb,
+                 std::function<void(uint64_t)> on_close)
+    : channel_id_(channel_id),
+      core_node_(core_node),
+      core_queue_(std::move(core_queue)),
+      on_close_(std::move(on_close)),
+      health_cfg_(health_cfg),
+      rdma_health_(health_cfg),
+      policy_(policy),
+      blind_retransmit_(health_cfg.blind_retransmit),
+      switch_sink_(std::make_shared<SwitchSink>()) {
+    switch_sink_->switch_cb = std::move(switch_cb);
+    if (core_queue_) {
+        core_queue_->SetTransportPolicy(policy);
+        core_queue_->SetBlindRetransmit(health_cfg.blind_retransmit);
+        const TransportKind initial =
+            (policy == TransportPolicy::kForceTcp)
+                ? TransportKind::kTcp
+                : ToTransportKind(core_queue_->CurrentTier());
+        switch_sink_->active_transport.store(initial, std::memory_order_release);
+    }
+}
 
 Channel::~Channel() { Close(); }
 
 Status Channel::Connect() {
     const TransportPolicy pol = policy_.load();
 
+    // Native Bilateral Core Mode (`core::LogicalQueue`).
+    if (core_queue_ != nullptr) {
+        core_queue_->SetTransportPolicy(pol);
+        core_queue_->SetBlindRetransmit(blind_retransmit_.load());
+        const TransportKind cur = ToTransportKind(core_queue_->CurrentTier());
+        if (pol == TransportPolicy::kForceRdma &&
+            cur != TransportKind::kRdmaRc && cur != TransportKind::kRdmaDc) {
+            return Status::NotConnected("RDMA path unavailable under kForceRdma");
+        }
+        const TransportKind effective =
+            (pol == TransportPolicy::kForceTcp) ? TransportKind::kTcp : cur;
+        switch_sink_->active_transport.store(effective, std::memory_order_release);
+        return Status::Ok();
+    }
+
+    // Standalone TransportBackend Mode.
     Status tcp_st = Status::NotConnected("TCP backend not configured");
     if (tcp_backend_ != nullptr && pol != TransportPolicy::kForceRdma) {
-        // Pre-warm the TCP fallback connection so RDMA->TCP downgrade has zero handshake latency.
         tcp_st = tcp_backend_->Connect();
     }
 
@@ -61,18 +126,17 @@ Status Channel::Connect() {
         if (!tcp_st.ok()) {
             return tcp_st;
         }
-        active_transport_.store(TransportKind::kTcp);
+        switch_sink_->active_transport.store(TransportKind::kTcp);
     } else if (pol == TransportPolicy::kForceRdma) {
         if (!rdma_st.ok()) {
             return rdma_st;
         }
-        active_transport_.store(rdma_backend_->Kind());
+        switch_sink_->active_transport.store(rdma_backend_->Kind());
     } else {
-        // kAuto / kPreferRdma: prefer RDMA when available, automatically fall back to TCP.
         if (rdma_st.ok()) {
-            active_transport_.store(rdma_backend_->Kind());
+            switch_sink_->active_transport.store(rdma_backend_->Kind());
         } else if (tcp_st.ok()) {
-            active_transport_.store(TransportKind::kTcp);
+            switch_sink_->active_transport.store(TransportKind::kTcp);
             if (rdma_backend_ != nullptr) {
                 rdma_health_.TripImmediately();
                 stat_downgrades_.fetch_add(1);
@@ -96,6 +160,9 @@ void Channel::Close() {
     if (closed_.exchange(true)) {
         return;
     }
+    if (on_close_ && core_queue_) {
+        on_close_(core_queue_->queue_id());
+    }
     {
         std::lock_guard<std::mutex> lock(probe_sleep_mu_);
         probe_sleep_cv_.notify_all();
@@ -109,14 +176,21 @@ void Channel::Close() {
     if (tcp_backend_ != nullptr) {
         tcp_backend_->Disconnect();
     }
-    active_transport_.store(TransportKind::kNone);
+    switch_sink_->active_transport.store(TransportKind::kNone);
+    cq_cv_.notify_all();
 }
 
 Status Channel::GetRemoteRegion(uint32_t region_id, RemoteRegion* out) {
     if (out == nullptr) {
         return Status::InvalidArgument("GetRemoteRegion requires non-null output");
     }
-    // Prefer TCP control plane if connected (gives exact bounds & multi-region support).
+    if (core_queue_ != nullptr && core_node_ != nullptr) {
+        if (core_node_->LookupPeerRegion(core_queue_->peer_node_id(), region_id, out)) {
+            return Status::Ok();
+        }
+        return Status::NotFound("Remote region not found for region_id=" +
+                                std::to_string(region_id));
+    }
     if (tcp_backend_ != nullptr && tcp_backend_->IsConnected()) {
         Status st = tcp_backend_->GetRemoteRegion(region_id, out);
         if (st.ok()) {
@@ -266,13 +340,67 @@ Status Channel::Wait(uint64_t user_tag, Completion* out, int timeout_ms) {
     return Status::NotConnected("Channel closed while waiting for completion");
 }
 
-TransportKind Channel::CurrentTransport() const { return active_transport_.load(); }
+TransportKind Channel::CurrentTransport() const {
+    if (closed_.load()) {
+        return TransportKind::kNone;
+    }
+    if (core_queue_ != nullptr) {
+        if (policy_.load(std::memory_order_acquire) == TransportPolicy::kForceTcp) {
+            return TransportKind::kTcp;
+        }
+        return ToTransportKind(core_queue_->CurrentTier());
+    }
+    return switch_sink_->active_transport.load(std::memory_order_acquire);
+}
+
+bool Channel::CurrentRdmaPath(int16_t* local_nic_out, int16_t* remote_nic_out) const {
+    if (core_queue_ == nullptr) {
+        return false;
+    }
+    const auto p = core_queue_->CurrentPath();
+    if (!p.valid()) {
+        return false;
+    }
+    if (local_nic_out != nullptr) *local_nic_out = p.local_nic;
+    if (remote_nic_out != nullptr) *remote_nic_out = p.remote_nic;
+    return true;
+}
 
 TransportPolicy Channel::Policy() const { return policy_.load(); }
 
-void Channel::SetBlindRetransmit(bool enabled) { blind_retransmit_.store(enabled); }
+void Channel::SetBlindRetransmit(bool enabled) {
+    blind_retransmit_.store(enabled);
+    if (core_queue_ != nullptr) {
+        core_queue_->SetBlindRetransmit(enabled);
+    }
+}
 
 Status Channel::SetPolicy(TransportPolicy policy) {
+    if (core_queue_ != nullptr) {
+        const TransportKind prev = CurrentTransport();
+        policy_.store(policy, std::memory_order_release);
+        core_queue_->SetTransportPolicy(policy);
+
+        if (policy == TransportPolicy::kForceRdma) {
+            TransportKind cur = ToTransportKind(core_queue_->CurrentTier());
+            if (cur != TransportKind::kRdmaRc && cur != TransportKind::kRdmaDc &&
+                core_node_ != nullptr) {
+                (void)core_node_->RunProbeCycleForPeer(core_queue_->peer_node_id());
+                cur = ToTransportKind(core_queue_->CurrentTier());
+            }
+            if (cur != TransportKind::kRdmaRc && cur != TransportKind::kRdmaDc) {
+                return Status::NotConnected("No healthy RDMA path available for kForceRdma");
+            }
+        }
+
+        const TransportKind now_kind = CurrentTransport();
+        switch_sink_->active_transport.store(now_kind, std::memory_order_release);
+        if (prev != now_kind) {
+            EmitSwitchEvent(prev, now_kind, core_queue_->CurrentEpoch(), "policy_override");
+        }
+        return Status::Ok();
+    }
+
     policy_.store(policy);
 
     if (policy == TransportPolicy::kForceTcp) {
@@ -303,13 +431,32 @@ Status Channel::SetPolicy(TransportPolicy policy) {
 }
 
 void Channel::SetSwitchCallback(SwitchCallback cb) {
-    std::lock_guard<std::mutex> lock(cb_mu_);
-    switch_cb_ = std::move(cb);
+    std::lock_guard<std::mutex> lock(switch_sink_->cb_mu);
+    switch_sink_->switch_cb = std::move(cb);
 }
 
 ChannelStats Channel::GetStats() const {
+    if (core_queue_ != nullptr) {
+        const core::QueueStats qs = core_queue_->GetStats();
+        ChannelStats s{};
+        s.active_transport = CurrentTransport();
+        s.epoch = qs.path_epoch;
+        s.ops_rdma_rc = qs.ops_rdma_rc;
+        s.ops_rdma_dc = qs.ops_rdma_dc;
+        s.ops_tcp = qs.ops_tcp;
+        s.downgrades = qs.failovers;
+        s.upgrades = qs.rebalances;
+        s.recoveries = qs.pre_failure_retransmits + qs.post_failure_skipped;
+        s.pre_failure_retransmits = qs.pre_failure_retransmits;
+        s.post_failure_skipped = qs.post_failure_skipped;
+        s.probes_sent = qs.probes_sent;
+        s.probes_succeeded = qs.probes_succeeded;
+        s.probes_failed = qs.probes_failed;
+        return s;
+    }
+
     ChannelStats s{};
-    s.active_transport = active_transport_.load();
+    s.active_transport = switch_sink_->active_transport.load();
     s.epoch = epoch_.load();
     s.ops_rdma_rc = stat_ops_rdma_rc_.load();
     s.ops_rdma_dc = stat_ops_rdma_dc_.load();
@@ -342,7 +489,21 @@ Status Channel::ExecuteOpInternal(const OpDesc& op,
         return Status::NotConnected("Channel is closed");
     }
 
-    // Reserve a R-AID completion-log slot for non-idempotent operations.
+    // Fast path: Native Bilateral Core Mode (`core::LogicalQueue`).
+    if (core_queue_ != nullptr) {
+        core::TransportTier tier_used = core::TransportTier::kNone;
+        Status st = core_queue_->Execute(op, atomic_old_out, &tier_used);
+        const TransportKind kind_used = ToTransportKind(tier_used);
+        if (st.ok() && kind_used != TransportKind::kNone) {
+            switch_sink_->active_transport.store(kind_used, std::memory_order_relaxed);
+            if (executed_on_out != nullptr) {
+                *executed_on_out = kind_used;
+            }
+        }
+        return st;
+    }
+
+    // Standalone TransportBackend Mode.
     const bool track_log = (op.semantics == OpSemantics::kExactlyOnce) &&
                            (op.op == OpType::kWrite || op.op == OpType::kCas ||
                             op.op == OpType::kFaa);
@@ -361,10 +522,8 @@ Status Channel::ExecuteOpInternal(const OpDesc& op,
     bool soft_downgrade_triggered = false;
 
     {
-        // Hold the Quiesce Gate while executing on the active transport so an upgrade
-        // (TCP -> RDMA) never overlaps with in-flight operations on the old transport.
         InflightGate gate(this);
-        current = active_transport_.load();
+        current = switch_sink_->active_transport.load();
         TransportBackend* backend = SelectBackend(current);
         if (backend == nullptr) {
             if (track_log) {
@@ -381,17 +540,17 @@ Status Channel::ExecuteOpInternal(const OpDesc& op,
                 std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count());
             const TransportKind actual = backend->Kind();
             if (actual != current) {
-                TransportKind prev = active_transport_.exchange(actual);
+                TransportKind prev = switch_sink_->active_transport.exchange(actual);
                 if (prev != actual) {
                     const uint64_t new_epoch = epoch_.fetch_add(1) + 1;
                     if (actual == TransportKind::kRdmaDc && prev == TransportKind::kRdmaRc) {
                         stat_downgrades_.fetch_add(1);
-                        EmitSwitchEvent(prev, actual, new_epoch, "zqp_l1_dcqp_failover");
+                        EmitSwitchEvent(prev, actual, new_epoch, "l1_dcqp_failover");
                     } else if (actual == TransportKind::kRdmaRc && prev == TransportKind::kRdmaDc) {
                         stat_upgrades_.fetch_add(1);
-                        EmitSwitchEvent(prev, actual, new_epoch, "zqp_l1_rc_rebuilt");
+                        EmitSwitchEvent(prev, actual, new_epoch, "l1_rc_rebuilt");
                     } else {
-                        EmitSwitchEvent(prev, actual, new_epoch, "zqp_transport_change");
+                        EmitSwitchEvent(prev, actual, new_epoch, "transport_change");
                     }
                 }
             }
@@ -420,8 +579,6 @@ Status Channel::ExecuteOpInternal(const OpDesc& op,
         return Status::Ok();
     }
 
-    // Recoverable transport failure (or unsupported op on RDMA such as FAA):
-    // enter R-AID failure-type-aware recovery & downgrade path.
     if (st.IsRecoverableTransportError() || st.code() == StatusCode::kNotSupported) {
         Status rec_st = HandleTransportFailure(op, slot, timestamp, current, st,
                                                executed_on_out, atomic_old_out);
@@ -446,7 +603,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
                                        uint64_t* atomic_old_out) {
     std::lock_guard<std::mutex> rec_lock(recovery_mu_);
 
-    // Unsupported op on RDMA (e.g., FAA) routes over TCP without tripping RDMA health.
     const bool is_unsupported_only = (err.code() == StatusCode::kNotSupported);
 
     if (failed_kind == TransportKind::kTcp || policy_.load() == TransportPolicy::kForceRdma ||
@@ -456,14 +612,12 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
                                       " error: " + err.ToString());
     }
 
-    // Ensure TCP fallback is connected.
     Status tcp_conn = tcp_backend_->Connect();
     if (!tcp_conn.ok()) {
         return Status::AllPathsFailed("RDMA failed (" + err.ToString() +
                                       ") and TCP fallback failed (" + tcp_conn.ToString() + ")");
     }
 
-    // Capture RDMA's responder-side log identifier and internal slot/timestamp before disconnecting.
     const uint64_t recovery_log_id =
         (rdma_backend_ != nullptr) ? rdma_backend_->RemoteLogId(channel_id_) : channel_id_;
     uint16_t hw_slot = slot;
@@ -474,12 +628,11 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
         rdma_backend_->GetLastOpLogInfo(&hw_slot, &hw_ts, &hw_cas_uid);
 
     if (!is_unsupported_only) {
-        // Trip RDMA circuit breaker and atomically downgrade channel to TCP.
         rdma_health_.TripImmediately();
         if (rdma_backend_ != nullptr) {
             rdma_backend_->Disconnect();
         }
-        TransportKind prev = active_transport_.exchange(TransportKind::kTcp);
+        TransportKind prev = switch_sink_->active_transport.exchange(TransportKind::kTcp);
         if (prev != TransportKind::kTcp) {
             const uint64_t new_epoch = epoch_.fetch_add(1) + 1;
             stat_downgrades_.fetch_add(1);
@@ -489,7 +642,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
         stat_recoveries_.fetch_add(1);
     }
 
-    // ==================== R-AID Failure-Type-Aware Recovery ====================
     const bool protected_op = (failed_op.semantics == OpSemantics::kExactlyOnce) &&
                               (failed_op.op == OpType::kWrite || failed_op.op == OpType::kCas ||
                                failed_op.op == OpType::kFaa) &&
@@ -505,9 +657,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
                                           log_st.ToString());
         }
 
-        // Special case for R-AID 2-phase RDMA CAS (UID claim -> final value flush):
-        // check the remote target word over TCP to distinguish Pre-Failure, Mid-2-Phase
-        // (leftover UID), and Post-Failure (already committed final value).
         if (failed_op.op == OpType::kCas && has_hw_log_info && hw_cas_uid != 0) {
             uint64_t observed = 0;
             OpDesc read_op{};
@@ -523,7 +672,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
             }
 
             if (observed == hw_cas_uid) {
-                // Phase-1 committed on responder before RDMA broke -> finish Phase-2 over TCP.
                 OpDesc flush_op = failed_op;
                 flush_op.compare_val = hw_cas_uid;
                 uint64_t flush_old = 0;
@@ -550,7 +698,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
                 (hw_slot < remote_log.size() && remote_log[hw_slot].finished != 0 &&
                  remote_log[hw_slot].time_stamp == hw_ts);
             if (cas_logged && observed != failed_op.compare_val) {
-                // Post-failure: both Phase-1 and Phase-2 already committed before ACK was lost!
                 stat_post_failure_skipped_.fetch_add(1);
                 if (atomic_old_out != nullptr) {
                     *atomic_old_out = failed_op.compare_val;
@@ -563,7 +710,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
                 }
                 return Status::Ok();
             }
-            // Otherwise observed == compare_val (Pre-Failure) -> fall through to safe TCP replay.
             stat_pre_failure_retransmits_.fetch_add(1);
         } else {
             InflightRecord rec{};
@@ -577,8 +723,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
                 rec, remote_log.data(), remote_log.size(), &recovered_cas_old);
 
             if (fclass == FailureClass::kPostFailure) {
-                // Post-failure: responder ALREADY executed this op before the RDMA link broke.
-                // Do NOT replay! Recover the return value for CAS/FAA and succeed cleanly.
                 stat_post_failure_skipped_.fetch_add(1);
                 if (failed_op.op == OpType::kCas || failed_op.op == OpType::kFaa) {
                     if (atomic_old_out != nullptr) {
@@ -594,7 +738,6 @@ Status Channel::HandleTransportFailure(const OpDesc& failed_op,
                 return Status::Ok();
             }
 
-            // Pre-failure: responder never executed this op -> safely replay over TCP!
             stat_pre_failure_retransmits_.fetch_add(1);
         }
     } else if (protected_op && blind_mode) {
@@ -619,18 +762,16 @@ bool Channel::SwitchTransportWithQuiesce(TransportKind target, const std::string
 
     {
         std::unique_lock<std::mutex> lock(gate_mu_);
-        // Serialize concurrent switchers.
         gate_cv_.wait(lock, [this]() { return !switching_; });
-        prev = active_transport_.load();
+        prev = switch_sink_->active_transport.load();
         if (prev == target) {
             return false;
         }
-        // Quiesce Barrier: block new entries and wait for all in-flight ops on `prev` to finish.
         switching_ = true;
         gate_cv_.wait(lock, [this]() { return inflight_ops_ == 0; });
 
         new_epoch = epoch_.fetch_add(1) + 1;
-        active_transport_.store(target);
+        switch_sink_->active_transport.store(target);
 
         if (prev == TransportKind::kTcp && target != TransportKind::kTcp) {
             stat_upgrades_.fetch_add(1);
@@ -648,30 +789,29 @@ bool Channel::SwitchTransportWithQuiesce(TransportKind target, const std::string
 
 void Channel::EmitSwitchEvent(TransportKind from, TransportKind to, uint64_t epoch,
                               const std::string& reason) {
-    SwitchCallback cb;
-    {
-        std::lock_guard<std::mutex> lock(cb_mu_);
-        cb = switch_cb_;
-    }
-    if (cb) {
-        TransportSwitchEvent ev;
-        ev.from = from;
-        ev.to = to;
-        ev.epoch = epoch;
-        ev.reason = reason;
-        cb(ev);
-    }
+    TransportSwitchEvent ev{};
+    ev.from = from;
+    ev.to = to;
+    ev.epoch = epoch;
+    ev.reason = reason;
+    switch_sink_->Invoke(ev);
 }
 
 bool Channel::RunProbeCycleOnce() {
-    if (closed_.load() || rdma_backend_ == nullptr) {
+    if (closed_.load()) {
+        return false;
+    }
+    if (core_queue_ != nullptr && core_node_ != nullptr) {
+        return core_node_->RunProbeCycleForPeer(core_queue_->peer_node_id());
+    }
+    if (rdma_backend_ == nullptr) {
         return false;
     }
     const TransportPolicy pol = policy_.load();
     if (pol != TransportPolicy::kAuto && pol != TransportPolicy::kPreferRdma) {
         return false;
     }
-    if (active_transport_.load() != TransportKind::kTcp) {
+    if (switch_sink_->active_transport.load() != TransportKind::kTcp) {
         return false;
     }
 

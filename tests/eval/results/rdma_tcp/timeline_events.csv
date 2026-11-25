@@ -1,5 +1,5 @@
 t_ms,kind,from,to,epoch,detail
-2022.33,fault_inject,ens1f0,DOWN,1,rdma_nic_down
-3769.86,transport_switch,RDMA_RC,TCP,2,rdma_error:TransportError: R-AID z_write failed
-11457.83,link_restore,ens1f0,UP,2,rdma_nic_up
-14591.06,transport_switch,TCP,RDMA_RC,3,rdma_probe_recovered
+2011.17,fault_inject,ens1f0,DOWN,1,rdma_nic_down
+2027.32,transport_switch,RDMA_RC,TCP,2,local_nic_down:gid_poll->tcp_fallback
+11767.20,link_restore,ens1f0,UP,2,rdma_nic_up
+15953.06,transport_switch,TCP,RDMA_RC,3,auto_rebalance

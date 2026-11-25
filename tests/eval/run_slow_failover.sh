@@ -9,11 +9,12 @@ MOTOR=${ROOT}/tests/motor
 MULTI=${ROOT}/tests/eval/results/multi
 LOG=${MULTI}/logs
 CSV=${MULTI}/motor_failover_slow.csv
+MN=${MN:-node-1.x1aoyang-326955.adslremotememory-pg0.utah.cloudlab.us}
 
 mkdir -p "${LOG}"
 printf '%s\n' 'trial,system,correct,incorrect,aborted,consistency_pass,recovery_us' > "${CSV}"
 
-ssh -o BatchMode=yes node-1 'if [[ -f /tmp/motor_mempool.pid ]]; then kill "$(cat /tmp/motor_mempool.pid)" >/dev/null 2>&1 || true; fi; pkill -x motor_mempool >/dev/null 2>&1 || true'
+ssh -o BatchMode=yes "${MN}" 'if [[ -f /tmp/motor_mempool.pid ]]; then kill "$(cat /tmp/motor_mempool.pid)" >/dev/null 2>&1 || true; fi; pkill -x motor_mempool >/dev/null 2>&1 || true'
 
 record() {
   local trial=$1

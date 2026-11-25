@@ -226,12 +226,10 @@ public:
 #if !USE_ZRDMA
     RNicHandler *opened_rnic;
 #else
-    rkeyTable* rkey_table_[MAX_REMOTE_NODE_NUM];
-    uint32_t* fast_rkey_table_[MAX_REMOTE_NODE_NUM];
-    zTargetConfig config;
-    zEndpoint* ep_;
-    zPD* pd_;
-    std::unordered_map<int, ibv_mr*> mr_map;
+    std::unique_ptr<raid::core::Node> raid_node_;
+    std::unordered_map<node_id_t, raid::core::NodeId> raid_peer_ids_;
+    raid::MemRegion client_raid_mr_{};
+    uint64_t client_mr_addr_ = 0;
 #endif
 
     int64_t iso_level; // Guarantee which isolation level
