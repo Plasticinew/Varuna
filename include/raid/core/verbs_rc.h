@@ -22,11 +22,11 @@ struct LocalDeviceHandle {
 };
 
 struct RcQpCreateAttrs {
-    uint32_t max_send_wr = 1024;
-    uint32_t max_recv_wr = 1024;
-    uint32_t max_send_sge = 4;
+    uint32_t max_send_wr = 512;
+    uint32_t max_recv_wr = 512;
+    uint32_t max_send_sge = 1;
     uint32_t max_recv_sge = 1;
-    uint32_t max_inline_data = 256;
+    uint32_t max_inline_data = 64;
     bool sq_sig_all = false;
 };
 

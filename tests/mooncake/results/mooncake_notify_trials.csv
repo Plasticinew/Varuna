@@ -1,0 +1,11 @@
+trial,protocol,total,client_completed,client_failed,target_unique_delivered,target_lost,target_duplicated,kv_corrupt
+1,raid,64,64,0,64,0,0,0
+1,rdma,64,64,0,20,44,0,0
+2,raid,64,64,0,64,0,0,0
+2,rdma,64,64,0,21,43,0,0
+3,raid,64,64,0,64,0,0,0
+3,rdma,64,64,0,21,43,0,0
+4,raid,64,64,0,64,0,0,0
+4,rdma,64,64,0,18,46,0,0
+5,raid,64,64,0,64,0,0,0
+5,rdma,64,64,0,21,43,0,0

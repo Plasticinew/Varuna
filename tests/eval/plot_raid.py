@@ -1051,16 +1051,22 @@ def fig_motor_failover():
     )
     if recovery["motor_rc_blocking"]:
         axes[0].set_yscale("log")
-        axes[0].set_ylim(1.0, max(max(s[1]) for s in rec_specs) * 4.5)
+        ymin = min(0.05, max(1e-3, min(min(s[1]) for s in rec_specs if s[1]) * 0.4))
+        axes[0].set_ylim(ymin, max(max(s[1]) for s in rec_specs) * 5.5)
         for x, (_, vals, _, _) in enumerate(rec_specs):
             med = dist(vals)["median"]
             top = max(vals)
-            txt = f"{med / 1000.0:.2f} s" if med >= 500 else f"{med:.1f} ms"
-            axes[0].text(x, top * 1.28, txt, ha="center", va="bottom", fontsize=6.8, color=INK)
+            if med >= 500:
+                txt = f"{med / 1000.0:.2f} s"
+            elif med >= 1.0:
+                txt = f"{med:.1f} ms"
+            else:
+                txt = f"{med:.2f} ms"
+            axes[0].text(x, max(top, ymin * 2.0) * 1.35, txt, ha="center", va="bottom", fontsize=6.8, color=INK)
         speedup = dist(rec_specs[0][1])["median"] / dist([v / 1000.0 for v in recovery["motor_varuna"]])["median"]
         axes[0].text(
             len(rec_specs) - 1.5,
-            max(max(s[1]) for s in rec_specs) * 0.45,
+            max(max(s[1]) for s in rec_specs) * 0.35,
             f"~{speedup:.0f}× faster\nvia DCQP",
             ha="center",
             va="center",
@@ -1093,9 +1099,13 @@ def fig_motor_failover():
         [s[3] for s in det_specs],
     )
     y_from_zero(axes[1], [s[1] for s in det_specs], 1.35)
-    annotate_bars(axes[1], np.arange(len(det_specs), dtype=float), [dist(s[1]) for s in det_specs], fmt="{:.2f} s")
+    for x, (_, vals, _, _) in enumerate(det_specs):
+        med = dist(vals)["median"]
+        top = max(vals)
+        txt = f"{med:.2f} s" if med >= 0.05 else f"{med * 1000.0:.1f} ms"
+        axes[1].text(x, top + axes[1].get_ylim()[1] * 0.025, txt, ha="center", va="bottom", fontsize=6.8, color=INK)
     axes[1].set_ylabel("Detection (s)")
-    axes[1].set_title("(b) RC timeout before switch", loc="left", pad=4)
+    axes[1].set_title("(b) Fault detection latency", loc="left", pad=4)
     finish(fig, "fig-motor-recovery")
     fig_motor_timeline()
 

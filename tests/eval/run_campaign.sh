@@ -72,7 +72,7 @@ check = re.search(r"TPCC_CHECK pass=(\d+)", plain)
 check_v = check.group(1) if check else "-1"
 decided = correct + incorrect
 native = system == "motor_native"
-if native or decided == 0:
+if native or (not walls and check_v != "1"):
     aborted = 1
     correct = incorrect = 0
     recovery = ""
@@ -146,6 +146,7 @@ if [[ ${SKIP_FAILOVER:-0} != 1 ]]; then
     phase "failover_pair_${t}"
     wait_link
     bash "${MOTOR}/perf/run_failover.sh" varuna
+    cp "${MOTOR}/perf/logs/failover_varuna.log" "${MULTI}/logs/fast_failover_t${t}.log"
     if grep -q "name=switch_start" "${MOTOR}/perf/logs/failover_varuna.log"; then
       cp "${MOTOR}/perf/motor_failover_timeline.csv" "${MULTI}/timelines/varuna_${t}.csv"
       cp "${MOTOR}/perf/motor_failover_timeline_meta.csv" "${MULTI}/timelines/varuna_${t}_meta.csv"

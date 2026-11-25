@@ -1,6 +1,10 @@
 file(GLOB CORO_RPC_SOURCES "*.cpp")
 
-find_package(Python3 COMPONENTS Interpreter Development.Module REQUIRED)
+if(CMAKE_VERSION VERSION_LESS "3.18")
+  find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+else()
+  find_package(Python3 COMPONENTS Interpreter Development.Module REQUIRED)
+endif()
 
 add_library(rpc_communicator OBJECT ${CORO_RPC_SOURCES})
 

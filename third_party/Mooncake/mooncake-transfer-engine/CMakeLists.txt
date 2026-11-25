@@ -38,8 +38,17 @@ if (NOT GLOBAL_CONFIG)
     mooncake_provide_liburing()
   endif()
 
-  add_subdirectory(../extern/pybind11
-                   ${CMAKE_CURRENT_BINARY_DIR}/extern/pybind11)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../extern/pybind11/CMakeLists.txt")
+    add_subdirectory(../extern/pybind11
+                     ${CMAKE_CURRENT_BINARY_DIR}/extern/pybind11)
+  else()
+    find_package(pybind11 REQUIRED)
+    if(NOT TARGET pybind11::headers)
+      add_library(pybind11::headers INTERFACE IMPORTED GLOBAL)
+      set_target_properties(pybind11::headers PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${pybind11_INCLUDE_DIRS}")
+    endif()
+  endif()
 
   # Build asio_shared in mooncake-common for standalone builds.
   # Set compile definitions before adding targets that include ASIO headers.

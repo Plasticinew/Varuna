@@ -136,44 +136,44 @@ pattern_paired transaction raid-native n=5 median=142.9990 q1=142.6027 q3=143.20
 pattern batch native n=5 median=96.2410 q1=96.2410 q3=96.3010 gbps=21.7528 kops=663.8420 within_p99=96.8820
 pattern batch raid n=5 median=98.9760 q1=98.9660 q3=98.9760 gbps=21.1824 kops=646.4340 within_p99=99.2370
 pattern_paired batch raid-native n=5 median=2.8418 q1=2.7881 q3=2.8418 delta_us=2.7350
-herd_perf d1:kops herd_native n=5 median=246.5820 q1=246.3440 q3=246.8950
-herd_perf d1:p50_us herd_native n=5 median=3.9780 q1=3.9780 q3=3.9870 p25=3.9680 p75=4.0080 p99=4.1980
-herd_perf d1:kops herd_varuna n=5 median=242.9780 q1=242.3880 q3=243.1700
-herd_perf d1:p50_us herd_varuna n=5 median=4.0480 q1=4.0480 q3=4.0570 p25=4.0370 p75=4.0680 p99=4.1880
-herd_paired d1:kops raid-native n=5 median=-1.5865 q1=-1.6749 q3=-1.5654
-herd_paired d1:p50_us raid-native n=5 median=1.7597 q1=1.7557 q3=1.7597 delta_us=0.0700
-herd_perf d2:kops herd_native n=5 median=496.2290 q1=495.7580 q3=505.8300
-herd_perf d2:p50_us herd_native n=5 median=4.0180 q1=3.9470 q3=4.0180 p25=4.0080 p75=4.0370 p99=4.3380
-herd_perf d2:kops herd_varuna n=5 median=492.6470 q1=492.1510 q3=493.3450
-herd_perf d2:p50_us herd_varuna n=5 median=4.0280 q1=4.0280 q3=4.0470 p25=4.0170 p75=4.0680 p99=4.4180
-herd_paired d2:kops raid-native n=5 median=-0.5421 q1=-2.7043 q3=-0.5065
-herd_paired d2:p50_us raid-native n=5 median=0.2489 q1=0.2489 q3=2.5336 delta_us=0.0100
-herd_perf d4:kops herd_native n=5 median=1003.8530 q1=1003.7720 q3=1004.1640
-herd_perf d4:p50_us herd_native n=5 median=3.9380 q1=3.9380 q3=3.9380 p25=3.9270 p75=3.9670 p99=4.4380
-herd_perf d4:kops herd_varuna n=5 median=974.3410 q1=974.3130 q3=974.5880
-herd_perf d4:p50_us herd_varuna n=5 median=4.0480 q1=4.0480 q3=4.0480 p25=4.0280 p75=4.1070 p99=4.5990
-herd_paired d4:kops raid-native n=5 median=-2.9427 q1=-2.9453 q3=-2.9320
-herd_paired d4:p50_us raid-native n=5 median=2.7933 q1=2.7933 q3=2.8194 delta_us=0.1100
-herd_perf d8:kops herd_native n=5 median=1784.5790 q1=1781.1800 q3=1787.9670
-herd_perf d8:p50_us herd_native n=5 median=4.4890 q1=4.4880 q3=4.4890 p25=4.2680 p75=4.5880 p99=5.1500
-herd_perf d8:kops herd_varuna n=5 median=1553.8630 q1=1548.9690 q3=1554.5900
-herd_perf d8:p50_us herd_varuna n=5 median=5.0990 q1=5.0990 q3=5.1100 p25=4.9190 p75=5.3800 p99=6.2820
-herd_paired d8:kops raid-native n=5 median=-13.0955 q1=-13.1462 q3=-12.9283
-herd_paired d8:p50_us raid-native n=5 median=13.6141 q1=13.5888 q3=13.8592 delta_us=0.6110
-herd_perf d16:kops herd_native n=5 median=2287.5810 q1=2287.4840 q3=2294.0570
-herd_perf d16:p50_us herd_native n=5 median=6.7520 q1=6.7230 q3=6.7530 p25=6.0420 p75=7.7240 p99=9.8690
-herd_perf d16:kops herd_varuna n=5 median=1897.9280 q1=1894.1160 q3=1901.4530
-herd_perf d16:p50_us herd_varuna n=5 median=8.3660 q1=8.3360 q3=8.3660 p25=8.0950 p75=8.9260 p99=10.8110
-herd_paired d16:kops raid-native n=5 median=-17.1738 q1=-17.2560 q3=-17.0299
-herd_paired d16:p50_us raid-native n=5 median=23.8790 q1=23.8334 q3=23.9040 delta_us=1.6140
+herd_perf d1:kops herd_native n=5 median=246.9990 q1=246.8700 q3=247.0170
+herd_perf d1:p50_us herd_native n=5 median=3.9780 q1=3.9780 q3=3.9780 p25=3.9680 p75=3.9980 p99=4.1070
+herd_perf d1:kops herd_varuna n=5 median=243.5100 q1=243.4580 q3=243.5350
+herd_perf d1:p50_us herd_varuna n=5 median=4.0480 q1=4.0470 q3=4.0480 p25=4.0370 p75=4.0580 p99=4.1280
+herd_paired d1:kops raid-native n=5 median=-1.3821 q1=-1.4024 q3=-1.3736
+herd_paired d1:p50_us raid-native n=5 median=1.7345 q1=1.7345 q3=1.7597 delta_us=0.0690
+herd_perf d2:kops herd_native n=5 median=505.4730 q1=504.9460 q3=505.6130
+herd_perf d2:p50_us herd_native n=5 median=3.9480 q1=3.9480 q3=3.9480 p25=3.9370 p75=3.9580 p99=4.2880
+herd_perf d2:kops herd_varuna n=5 median=493.0020 q1=492.9940 q3=493.3000
+herd_perf d2:p50_us herd_varuna n=5 median=4.0480 q1=4.0470 q3=4.0480 p25=4.0370 p75=4.0580 p99=4.3580
+herd_paired d2:kops raid-native n=5 median=-2.4942 q1=-2.4971 q3=-2.3064
+herd_paired d2:p50_us raid-native n=5 median=2.5329 q1=2.5076 q3=2.5329 delta_us=0.1000
+herd_perf d4:kops herd_native n=5 median=1004.6940 q1=1004.4830 q3=1004.8940
+herd_perf d4:p50_us herd_native n=5 median=3.9380 q1=3.9380 q3=3.9380 p25=3.9270 p75=3.9580 p99=4.4190
+herd_perf d4:kops herd_varuna n=5 median=981.0300 q1=980.9790 q3=981.2410
+herd_perf d4:p50_us herd_varuna n=5 median=4.0470 q1=4.0470 q3=4.0470 p25=4.0280 p75=4.0580 p99=4.4890
+herd_paired d4:kops raid-native n=5 median=-2.3399 q1=-2.3748 q3=-2.3352
+herd_paired d4:p50_us raid-native n=5 median=2.7679 q1=2.7679 q3=2.7679 delta_us=0.1090
+herd_perf d8:kops herd_native n=5 median=1787.4250 q1=1786.9960 q3=1787.4500
+herd_perf d8:p50_us herd_native n=5 median=4.4880 q1=4.4880 q3=4.4880 p25=4.2580 p75=4.5790 p99=5.0700
+herd_perf d8:kops herd_varuna n=5 median=1606.3510 q1=1605.3670 q3=1607.5060
+herd_perf d8:p50_us herd_varuna n=5 median=4.9190 q1=4.9100 q3=4.9190 p25=4.7990 p75=5.1400 p99=5.9110
+herd_paired d8:kops raid-native n=5 median=-10.1089 q1=-10.1855 q3=-9.9370
+herd_paired d8:p50_us raid-native n=5 median=9.6034 q1=9.1800 q3=9.6034 delta_us=0.4310
+herd_perf d16:kops herd_native n=5 median=2291.8530 q1=2215.2050 q3=2306.7900
+herd_perf d16:p50_us herd_native n=5 median=6.7230 q1=6.7030 q3=7.0530 p25=6.0720 p75=7.6650 p99=9.8580
+herd_perf d16:kops herd_varuna n=5 median=1957.4010 q1=1950.8190 q3=1962.5700
+herd_perf d16:p50_us herd_varuna n=5 median=8.1650 q1=8.1250 q3=8.1660 p25=7.9150 p75=8.5360 p99=11.0200
+herd_paired d16:kops raid-native n=5 median=-14.7706 q1=-14.8803 q3=-12.3140
+herd_paired d16:p50_us raid-native n=5 median=21.2144 q1=16.4753 q3=21.4275 delta_us=1.4220
 herd_correct exact_pct herd_native n=5 median=46.0938 q1=46.0938 q3=46.0938
 herd_correct herd_native runs=5 requests=3200 correct=1475 duplicate=0 lost=1725 mismatch=0
 herd_correct exact_pct herd_blind n=5 median=53.9062 q1=53.9062 q3=53.9062
 herd_correct herd_blind runs=5 requests=3200 correct=1725 duplicate=1475 lost=0 mismatch=0
 herd_correct exact_pct herd_varuna n=5 median=100.0000 q1=100.0000 q3=100.0000
 herd_correct herd_varuna runs=5 requests=3200 correct=3200 duplicate=0 lost=0 mismatch=0
-herd_recovery recovery_ms raid n=5 median=2.8683 q1=2.8668 q3=3.1322
-herd_recovery recovery_ms rc_rebuild n=5 median=7.8766 q1=7.8227 q3=8.2716
+herd_recovery recovery_ms raid n=5 median=2.7433 q1=2.6935 q3=2.8012
+herd_recovery recovery_ms rc_rebuild n=5 median=8.0217 q1=8.0093 q3=8.4461
 motor_perf t2:ktps motor_native n=5 median=3.6070 q1=3.6028 q3=3.6085
 motor_perf t2:p50_us motor_native n=5 median=221.3210 q1=221.2510 q3=221.4410 p25=35.7925 p75=464.8840 p99=5811.5900
 motor_perf t2:ktps motor_varuna n=5 median=3.4520 q1=3.3532 q3=3.4546
@@ -206,37 +206,38 @@ motor_slow t8:ktps motor_varuna_slow n=5 median=9.7207 q1=9.7106 q3=9.7891
 motor_slow t8:p50_us motor_varuna_slow n=5 median=404.7200 q1=404.1810 q3=405.0980
 motor_slow t16:ktps motor_varuna_slow n=5 median=24.3402 q1=23.3166 q3=24.9630
 motor_slow t16:p50_us motor_varuna_slow n=5 median=374.0820 q1=373.9390 q3=384.1430
-motor_failover motor_varuna trial=1 correct=39 incorrect=0 aborted=0 check=0 recovery_us=129.443 detect_us=817.587
-motor_failover motor_blind trial=1 correct=1 incorrect=0 aborted=0 check=1 recovery_us=6076.473 detect_us=6055.973
-motor_failover motor_varuna trial=2 correct=3 incorrect=0 aborted=0 check=0 recovery_us=88.025 detect_us=7384.150
-motor_failover motor_blind trial=2 correct=2 incorrect=0 aborted=0 check=1 recovery_us=73.027 detect_us=7722.607
-motor_failover motor_varuna trial=3 correct=70 incorrect=0 aborted=0 check=1 recovery_us=124.674 detect_us=9962.768
-motor_failover motor_blind trial=3 correct=2 incorrect=1 aborted=0 check=1 recovery_us=92.734 detect_us=7802.467
-motor_failover motor_varuna trial=4 correct=3 incorrect=0 aborted=0 check=1 recovery_us=102.733 detect_us=6366.748
-motor_failover motor_blind trial=4 correct=2 incorrect=0 aborted=0 check=1 recovery_us=3.496 detect_us=7013.414
-motor_failover motor_varuna trial=5 correct=2 incorrect=0 aborted=0 check=1 recovery_us=78.668 detect_us=8542.267
-motor_failover motor_blind trial=5 correct=2 incorrect=0 aborted=0 check=1 recovery_us=1.613 detect_us=8848.703
+motor_failover motor_varuna trial=1 correct=27 incorrect=0 aborted=0 check=1 recovery_us=6.572 detect_us=523.945
+motor_failover motor_blind trial=1 correct=2 incorrect=0 aborted=0 check=0 recovery_us=726.426 detect_us=9961.237
+motor_failover motor_varuna trial=2 correct=33 incorrect=0 aborted=0 check=1 recovery_us=5.139 detect_us=6332.796
+motor_failover motor_blind trial=2 correct=2 incorrect=0 aborted=0 check=1 recovery_us=1057.468 detect_us=7980.633
+motor_failover motor_varuna trial=3 correct=52 incorrect=0 aborted=0 check=1 recovery_us=2147.147 detect_us=5320.071
+motor_failover motor_blind trial=3 correct=2 incorrect=1 aborted=0 check=1 recovery_us=335.141 detect_us=12441.018
+motor_failover motor_varuna trial=4 correct=3 incorrect=0 aborted=0 check=1 recovery_us=265.800 detect_us=4226.726
+motor_failover motor_blind trial=4 correct=2 incorrect=0 aborted=0 check=1 recovery_us=0.581 detect_us=8328.247
+motor_failover motor_varuna trial=5 correct=2 incorrect=0 aborted=0 check=1 recovery_us=814.391 detect_us=5837.414
+motor_failover motor_blind trial=5 correct=2 incorrect=1 aborted=0 check=1 recovery_us=2449.265 detect_us=10481.435
 motor_failover native trial=1 aborted=1 check=-1
 motor_failover native trial=2 aborted=1 check=-1
 motor_failover native trial=3 aborted=1 check=-1
-motor_failover motor_varuna_slow trial=1 correct=2 incorrect=0 aborted=0 check=1 recovery_us=76.845 detect_us=
-motor_failover motor_varuna_slow trial=2 correct=3 incorrect=0 aborted=0 check=1 recovery_us=73.909 detect_us=
-motor_failover motor_varuna_slow trial=3 correct=1 incorrect=0 aborted=0 check=0 recovery_us=93.867 detect_us=
-motor_failover motor_varuna_slow trial=4 correct=0 incorrect=0 aborted=1 check=0 recovery_us= detect_us=
-motor_failover motor_varuna_slow trial=5 correct=2 incorrect=0 aborted=0 check=1 recovery_us=6.652 detect_us=
+motor_failover motor_varuna_slow trial=1 correct=1 incorrect=0 aborted=0 check=1 recovery_us=308.700 detect_us=12293.422
+motor_failover motor_varuna_slow trial=2 correct=20 incorrect=0 aborted=0 check=1 recovery_us=786.418 detect_us=5364.936
+motor_failover motor_varuna_slow trial=3 correct=1 incorrect=0 aborted=0 check=1 recovery_us=6089.949 detect_us=4486.996
+motor_failover motor_varuna_slow trial=4 correct=1 incorrect=0 aborted=0 check=1 recovery_us=238.949 detect_us=4905.543
+motor_failover motor_varuna_slow trial=5 correct=0 incorrect=0 aborted=0 check=1 recovery_us=138.310 detect_us=4747.816
 motor_failover motor_rc_blocking trial=1 correct=305 incorrect=0 aborted=0 check=1 recovery_us=1640825.968 detect_us=1620516.752
 motor_failover motor_rc_blocking trial=2 correct=510 incorrect=7 aborted=0 check=1 recovery_us=1791043.970 detect_us=1359134.854
 motor_failover motor_rc_blocking trial=3 correct=769 incorrect=26 aborted=0 check=1 recovery_us=1641534.269 detect_us=1601276.184
 motor_failover motor_rc_blocking trial=4 correct=708 incorrect=14 aborted=0 check=1 recovery_us=1506080.162 detect_us=1772426.536
 motor_failover motor_rc_blocking trial=5 correct=0 incorrect=0 aborted=1 check=1 recovery_us= detect_us=2056936.212
 motor_failover native aborted 3/3
-motor_correct exact_pct motor_blind n=5 median=100.0000 q1=100.0000 q3=100.0000
+motor_correct exact_pct motor_blind n=5 median=100.0000 q1=66.6667 q3=100.0000
 motor_correct exact_pct motor_varuna n=5 median=100.0000 q1=100.0000 q3=100.0000
 motor_correct exact_pct motor_varuna_slow n=4 median=100.0000 q1=100.0000 q3=100.0000
 motor_recovery post_switch_ms Wait for RC rebuild n=4 median=1641.1801 q1=1607.1395 q3=1678.9117
-motor_recovery post_switch_ms Blind (DCQP) n=5 median=0.0730 q1=0.0035 q3=0.0927
-motor_recovery post_switch_ms R-AID (fast) n=5 median=0.1027 q1=0.0880 q3=0.1247
-motor_recovery post_switch_ms R-AID (2-ph CAS) n=4 median=0.0754 q1=0.0571 q3=0.0811
+motor_recovery post_switch_ms Blind (DCQP) n=5 median=0.7264 q1=0.3351 q3=1.0575
+motor_recovery post_switch_ms R-AID (fast) n=5 median=0.2658 q1=0.0066 q3=0.8144
+motor_recovery post_switch_ms R-AID (2-ph CAS) n=5 median=0.3087 q1=0.2389 q3=0.7864
 motor_recovery detect_s RC rebuild n=5 median=1.6205 q1=1.6013 q3=1.7724
-motor_recovery detect_s Blind n=5 median=0.0077 q1=0.0070 q3=0.0078
-motor_recovery detect_s R-AID (fast) n=5 median=0.0074 q1=0.0064 q3=0.0085
+motor_recovery detect_s Blind n=5 median=0.0100 q1=0.0083 q3=0.0105
+motor_recovery detect_s R-AID (fast) n=5 median=0.0053 q1=0.0042 q3=0.0058
+motor_recovery detect_s R-AID (2-ph) n=5 median=0.0049 q1=0.0047 q3=0.0054

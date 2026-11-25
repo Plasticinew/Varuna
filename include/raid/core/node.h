@@ -77,6 +77,41 @@ struct NodeConfig {
 class Node;
 class PeerSession;
 
+// Ultra-low-overhead C++17 TTAS spinlock for nanosecond data-path critical sections
+// (`AsyncChainState::mu` and per-QP `sq_mu`), avoiding glibc pthread_mutex call overhead.
+class FastSpinLock {
+public:
+    void lock() noexcept {
+        if (locked_.exchange(1, std::memory_order_acquire) == 0) {
+            return;
+        }
+        LockSlow();
+    }
+
+    void unlock() noexcept { locked_.store(0, std::memory_order_release); }
+
+private:
+    void LockSlow() noexcept {
+        uint32_t spins = 0;
+        for (;;) {
+            while (locked_.load(std::memory_order_relaxed) != 0) {
+                if (++spins < 1024) {
+#if defined(__x86_64__) || defined(_M_X64)
+                    __builtin_ia32_pause();
+#endif
+                } else {
+                    std::this_thread::yield();
+                }
+            }
+            if (locked_.exchange(1, std::memory_order_acquire) == 0) {
+                return;
+            }
+        }
+    }
+
+    std::atomic<uint8_t> locked_{0};
+};
+
 // Symmetric Full-Duplex Fault-Tolerant Logical Queue.
 // Both peers hold an identical LogicalQueue handle for `queue_id` and can concurrently initiate
 // Read / Write / CompareAndSwap / FetchAndAdd with bilateral automatic NIC switching, optional
@@ -102,6 +137,8 @@ public:
     bool BlindRetransmit() const { return blind_retransmit_.load(); }
     void SetRecoveryTelemetry(bool enabled) { recovery_telemetry_.store(enabled); }
     bool RecoveryTelemetry() const { return recovery_telemetry_.load(); }
+    void SetOneSidedWitness(bool enabled) { onesided_witness_.store(enabled); }
+    bool OneSidedWitness() const { return onesided_witness_.load(); }
 
     // ==================== Symmetric RMA Operations ====================
     Status Read(void* local_buf,
@@ -169,7 +206,7 @@ private:
         PathId path;
         ibv_qp* qp = nullptr;
         ibv_cq* scq = nullptr;
-        std::mutex sq_mu;  // Serializes post_send + send CQ harvest on this RC QP.
+        FastSpinLock sq_mu;  // Serializes post_send + send CQ harvest on this RC QP.
         std::atomic<uint32_t> sq_inflight{0};
         std::atomic<bool> fenced{false};
         std::atomic<bool> hw_fenced{false};
@@ -289,6 +326,7 @@ private:
     std::atomic<TransportPolicy> policy_{TransportPolicy::kAuto};
     std::atomic<bool> blind_retransmit_{false};
     std::atomic<bool> recovery_telemetry_{false};
+    std::atomic<bool> onesided_witness_{false};
 
     std::unique_ptr<AsyncChainState> chain_state_;
 
@@ -418,6 +456,7 @@ private:
         ibv_qp* qp = nullptr;
         std::atomic<bool>* fenced = nullptr;
         size_t nic_idx = 0;
+        uint32_t pending_repost = 0;
     };
 
     explicit Node(NodeConfig cfg);
@@ -466,6 +505,8 @@ private:
                              uint64_t expected_epoch,
                              const std::string& reason,
                              bool fence_remote_explicitly);
+
+    void FenceRemoteQueueEpoch(NodeId peer_node_id, QueueId queue_id, uint64_t old_epoch);
 
     Status OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
                              const std::vector<std::shared_ptr<LogicalQueue>>& queues,

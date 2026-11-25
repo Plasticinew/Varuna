@@ -1,6 +1,6 @@
-trial,system,correct,incorrect,aborted,consistency_pass,recovery_us
-1,motor_varuna_slow,2,0,0,1,76.845
-2,motor_varuna_slow,3,0,0,1,73.909
-3,motor_varuna_slow,1,0,0,0,93.867
-4,motor_varuna_slow,0,0,1,0,
-5,motor_varuna_slow,2,0,0,1,6.652
+trial,system,correct,incorrect,aborted,consistency_pass,recovery_us,detect_us
+1,motor_varuna_slow,1,0,0,1,308.700,12293.422
+2,motor_varuna_slow,20,0,0,1,786.418,5364.936
+3,motor_varuna_slow,1,0,0,1,6089.949,4486.996
+4,motor_varuna_slow,1,0,0,1,238.949,4905.543
+5,motor_varuna_slow,0,0,0,1,138.310,4747.816

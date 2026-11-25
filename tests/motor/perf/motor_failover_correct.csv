@@ -1,4 +1,4 @@
 system,correct,incorrect,aborted,consistency_pass,recovery_us
 motor_native,0,0,1,-1,0.000
-motor_blind,2,0,0,1,1.613
-motor_varuna,2,0,0,1,6.652
+motor_blind,2,1,0,1,2449.265
+motor_varuna,2,0,0,1,814.391

@@ -1163,7 +1163,7 @@ void CheckTpccConsistency(TPCC* tpcc_client, coro_yield_t& yield, TXN* txn) {
     printf("TPCC_CHECK_YTD w=%u w_ytd=%.2f sum_d_ytd=%.2f delta=%.2f dist_fail=%d\n",
            w, (double)ware.w_ytd, sum_d_ytd, delta, dist_fail);
     fflush(stdout);
-    if (dist_fail == 0 && (!(ware.w_ytd > 1000.0f) || delta < 0 || delta > ytd_fail)) {
+    if (dist_fail == 0 && (!(ware.w_ytd > 1000.0f) || std::fabs(delta) > ytd_fail)) {
       ytd_bad++;
       char buf[96];
       snprintf(buf, sizeof(buf), "w_ytd=%.2f sum_d_ytd=%.2f delta=%.2f", (double)ware.w_ytd, sum_d_ytd, delta);

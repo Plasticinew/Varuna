@@ -91,6 +91,7 @@ class RaidTransport : public Transport {
 
    private:
     static constexpr size_t kLanesPerPeer = 4;
+    static constexpr size_t kMaxChainSlices = 16;
     static constexpr size_t kInflightCap = 2048;  // power of 2
     static constexpr size_t kNotifyRingSlots = 256;
     static constexpr raid::core::RegId kNotifyRegionId = 900;
@@ -109,12 +110,17 @@ class RaidTransport : public Transport {
     };
     static_assert(sizeof(NotifyWireSlot) == 256, "NotifyWireSlot must be 256B");
 
+    struct InflightSpan {
+        std::array<Slice*, kMaxChainSlices> slices{};
+        uint8_t count = 0;
+    };
+
     struct QueueLane {
         std::mutex mu;
         std::shared_ptr<raid::core::LogicalQueue> q;
         uint64_t next_wr_id = 1;
         size_t inflight_count = 0;
-        std::array<Slice*, kInflightCap> inflight_slices{};
+        std::array<InflightSpan, kInflightCap> inflight_spans{};
     };
 
     struct PeerChannelSet {

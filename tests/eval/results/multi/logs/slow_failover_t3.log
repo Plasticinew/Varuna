@@ -7,24 +7,23 @@ VNum: 4
 [0m[33m[gen_output.cc:212] Running on isolation level: 1
 [0m[33m[gen_output.cc:213] Executing...
 RAID_SLOW_PATH force two-phase CAS
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=139725402796048 remote_addr=139675215540240 remote_rkey=155136
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=139725402796048 remote_addr=139675215540240 remote_rkey=155136
-[0mEVENT t_ns=417136595252901 wall_ns=1795591459872490526 name=switch_start device=0
-EVENT t_ns=417136595274571 wall_ns=1795591459872512247 name=dcqp_active device=1
-RECOVERY_STAT mode=SELECTIVE correct=1 incorrect=0 reads=1 drained=0 wall_ns=1795591459872584393 fail=0
-EVENT t_ns=417136599872655 wall_ns=1795591459877110341 name=switch_start device=0
-EVENT t_ns=417136599883495 wall_ns=1795591459877121191 name=dcqp_active device=1
-RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795591459877202364 fail=0
-EVENT t_ns=417136616573410 wall_ns=1795591459893811106 name=rc_ready device=1
-EVENT t_ns=417136618882811 wall_ns=1795591459896120517 name=rc_ready device=1
-TPCC_CHECK begin snap=29143
-TPCC_CHECK_NOTE w=1 d=3 o=352 kind=ol_extra ol_cnt=6 extra_i_id=8643
-TPCC_CHECK_NOTE w=1 d=8 o=412 kind=ol_extra ol_cnt=7 extra_i_id=6083
-TPCC_CHECK_YTD w=1 w_ytd=45745968.00 sum_d_ytd=45762507.00 delta=-16539.00 dist_fail=0
-TPCC_CHECK_FAIL w=1 d=0 o=0 kind=ytd w_ytd=45745968.00 sum_d_ytd=45762507.00 delta=-16539.00
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140331530055696 remote_addr=139982641496080 remote_rkey=155136
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140331530055696 remote_addr=139982641496080 remote_rkey=155136
+[0mEVENT t_ns=420738842697671 wall_ns=1795595062119935367 name=switch_start device=0
+EVENT t_ns=420738842718040 wall_ns=1795595062119955675 name=dcqp_active device=1
+EVENT t_ns=420738848781208 wall_ns=1795595062126018884 name=switch_start device=0
+EVENT t_ns=420738848791798 wall_ns=1795595062126029494 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795595062126025316 fail=0
+RECOVERY_STAT mode=SELECTIVE correct=1 incorrect=0 reads=1 drained=0 wall_ns=1795595062126230932 fail=0
+EVENT t_ns=420738870558258 wall_ns=1795595062147795954 name=rc_ready device=1
+EVENT t_ns=420738870857160 wall_ns=1795595062148094856 name=rc_ready device=1
+TPCC_CHECK begin snap=29145
+TPCC_CHECK_NOTE w=1 d=8 o=454 kind=ol_extra ol_cnt=11 extra_i_id=5431
+TPCC_CHECK_NOTE w=1 d=10 o=714 kind=ol_extra ol_cnt=11 extra_i_id=6079
+TPCC_CHECK_YTD w=1 w_ytd=45561900.00 sum_d_ytd=45574475.00 delta=-12575.00 dist_fail=0
 TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
-TPCC_CHECK pass=0 districts=20 orders=12584 order_missing=0 order_ahead=0 order_bad=0 ol_bad=2 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=1 bad_next=0 read_fail=0 first=1:0:0 max_ytd_delta=16539.00
+TPCC_CHECK pass=1 districts=20 orders=12600 order_missing=0 order_ahead=0 order_bad=0 ol_bad=2 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=12575.00
 [33m[gen_output.cc:359] DONE
 [0m[33m[gen_output.cc:372] Generate results...
-[0mMotor 3.4048 3.143 330.476 6125.59 84.414 744.029
-TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@0:24:26.txt
+[0mMotor 3.39516 3.13609 329.745 6104.72 83.8275 742.196
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@1:24:28.txt

@@ -56,6 +56,11 @@ void EmitPathEventStdout(const char* name, int device) {
     std::fflush(stdout);
 }
 
+bool AdaptiveWitnessEnabled() {
+    static const int cached = EnvFlagEnabled("RAID_ADAPTIVE_WITNESS") ? 1 : 0;
+    return cached != 0;
+}
+
 uint64_t SteadyUs() {
     return static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
@@ -88,7 +93,8 @@ LogicalQueue::RcRouteInstance::~RcRouteInstance() {
         EnsureHwFenced();
     }
     if (owner_node != nullptr && path.local_nic >= 0) {
-        (void)owner_node->DrainImmCqOnce(static_cast<size_t>(path.local_nic));
+        while (owner_node->DrainImmCqOnce(static_cast<size_t>(path.local_nic)) > 0) {
+        }
     }
     if (owner_node != nullptr && route_id != 0) {
         owner_node->UnregisterImmRoute(route_id);
@@ -109,8 +115,15 @@ LogicalQueue::RcRouteInstance::~RcRouteInstance() {
 struct LogicalQueue::AsyncChainState {
     static constexpr size_t kSlotCap = kDefaultLogSlots;  // 1024 (power of 2)
     static constexpr size_t kSpanCap = 2048;              // power of 2
-    static constexpr size_t kInlinePayloadCap = 1024;
+    static constexpr size_t kSmallPayloadCap = 64;        // 64 KiB hot L2-resident slab
+    static constexpr size_t kInlinePayloadCap = 1024;     // 1 MiB slab for 65..1024B writes
     static constexpr uint64_t kAppMagicWrId = 0xdeadbeefcafebabeULL;
+
+    struct WitnessWrAux {
+        ibv_send_wr log_wr{};
+        ibv_sge log_sge{};
+        CompletionLogSlot log_slot{};
+    };
 
     struct WrSlot {
         uint64_t seq = 0;
@@ -125,17 +138,14 @@ struct LogicalQueue::AsyncChainState {
         uint64_t swap_val = 0;
         uint32_t orig_flags = 0;
         bool active = false;
-        bool has_saved_payload = false;
 
-        ibv_send_wr hw_wr{};
-        ibv_sge hw_sge{};
-        ibv_send_wr log_wr{};
-        ibv_sge log_sge{};
-        CompletionLogSlot log_slot{};
+        uint8_t* small_ptr = nullptr;
         uint8_t* inline_ptr = nullptr;
+        const void* saved_ptr = nullptr;
+        WitnessWrAux* witness_ptr = nullptr;
 
         const void* SavedWritePayload() const {
-            return has_saved_payload ? static_cast<const void*>(inline_ptr) : local_addr;
+            return saved_ptr != nullptr ? saved_ptr : local_addr;
         }
     };
 
@@ -149,10 +159,12 @@ struct LogicalQueue::AsyncChainState {
         bool completed = true;
     };
 
-    std::mutex mu;
+    FastSpinLock mu;
     std::array<WrSlot, kSlotCap> slots{};
     std::array<Span, kSpanCap> spans{};
+    std::unique_ptr<uint8_t[]> small_bufs;
     std::unique_ptr<uint8_t[]> inline_bufs;
+    std::unique_ptr<WitnessWrAux[]> witness_aux;
 
     uint64_t head_seq = 0;
     uint64_t tail_seq = 0;
@@ -226,6 +238,10 @@ struct LogicalQueue::AsyncChainState {
                 ws.active = false;
             }
         }
+        if (sp.span_seq == head_span && sp.begin_seq == head_seq) {
+            head_seq = sp.end_seq;
+            head_span = sp.span_seq + 1;
+        }
         while (head_seq < tail_seq) {
             const auto& head_ws = slots[head_seq & (kSlotCap - 1)];
             if (head_ws.seq == head_seq && head_ws.active) {
@@ -263,6 +279,7 @@ LogicalQueue::LogicalQueue(Node* node, std::shared_ptr<PeerSession> peer, QueueI
                             EnvFlagEnabled("RAID_FULL_RETRANSMIT"));
     recovery_telemetry_.store(node_->config_.enable_recovery_telemetry ||
                               EnvFlagEnabled("RAID_TELEMETRY"));
+    onesided_witness_.store(EnvFlagEnabled("RAID_ONESIDED_WITNESS"));
     (void)SlowTwoPhaseCasForced();
 }
 
@@ -305,7 +322,7 @@ void LogicalQueue::Shutdown() {
     }
 
     if (chain_state_) {
-        std::lock_guard<std::mutex> clk(chain_state_->mu);
+        std::lock_guard<FastSpinLock> clk(chain_state_->mu);
         if (chain_state_->posted_rc && chain_state_->holding_sq_inflight) {
             chain_state_->posted_rc->sq_inflight.fetch_sub(1, std::memory_order_seq_cst);
             chain_state_->holding_sq_inflight = false;
@@ -796,7 +813,7 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
             }
         } sq_guard(route.get());
 
-        std::lock_guard<std::mutex> sq_lock(route->sq_mu);
+        std::lock_guard<FastSpinLock> sq_lock(route->sq_mu);
         if (route->fenced.load(std::memory_order_seq_cst)) {
             return Status::TransportError("QP fenced before post_send");
         }
@@ -897,7 +914,7 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
         wr.send_flags = IBV_SEND_SIGNALED;
         wr.wr.rdma.remote_addr = remote_addr;
         wr.wr.rdma.rkey = remote_rkey;
-        if (op.length <= 256) {
+        if (op.length <= 64) {
             wr.send_flags |= IBV_SEND_INLINE;
         }
 
@@ -1441,7 +1458,7 @@ Status LogicalQueue::ReadRemoteCompletionLog(std::vector<CompletionLogSlot>* out
 
             bool rdma_ok = false;
             {
-                std::lock_guard<std::mutex> sq_lock(rc_inst->sq_mu);
+                std::lock_guard<FastSpinLock> sq_lock(rc_inst->sq_mu);
                 ibv_send_wr* bad = nullptr;
                 if (!rc_inst->fenced.load() && ibv_post_send(rc_inst->qp, &wr, &bad) == 0) {
                     const uint64_t deadline = SteadyUs() + 2000000ull;
@@ -1558,7 +1575,7 @@ Status LogicalQueue::WriteRemoteCompletionSlot(uint16_t slot, uint16_t ts, uint6
             wr.wr.rdma.remote_addr = slot_addr;
             wr.wr.rdma.rkey = log_rkey;
 
-            std::lock_guard<std::mutex> sq_lock(rc_inst->sq_mu);
+            std::lock_guard<FastSpinLock> sq_lock(rc_inst->sq_mu);
             ibv_send_wr* bad = nullptr;
             if (!rc_inst->fenced.load() && ibv_post_send(rc_inst->qp, &wr, &bad) == 0) {
                 const uint64_t deadline =
@@ -1867,11 +1884,27 @@ LogicalQueue::AsyncChainState* LogicalQueue::EnsureAsyncChainState() {
         std::lock_guard<std::mutex> lock(route_mu_);
         if (!chain_state_) {
             auto st = std::make_unique<AsyncChainState>();
+            st->small_bufs = std::make_unique<uint8_t[]>(
+                AsyncChainState::kSlotCap * AsyncChainState::kSmallPayloadCap);
             st->inline_bufs = std::make_unique<uint8_t[]>(
                 AsyncChainState::kSlotCap * AsyncChainState::kInlinePayloadCap);
+            st->witness_aux =
+                std::make_unique<AsyncChainState::WitnessWrAux[]>(AsyncChainState::kSlotCap);
             for (size_t i = 0; i < AsyncChainState::kSlotCap; ++i) {
+                st->slots[i].small_ptr =
+                    &st->small_bufs[i * AsyncChainState::kSmallPayloadCap];
                 st->slots[i].inline_ptr =
                     &st->inline_bufs[i * AsyncChainState::kInlinePayloadCap];
+                auto& waux = st->witness_aux[i];
+                waux.log_slot = {0, 1, 0, 0};
+                waux.log_sge.addr = reinterpret_cast<uintptr_t>(&waux.log_slot);
+                waux.log_sge.length = sizeof(CompletionLogSlot);
+                waux.log_sge.lkey = 0;
+                waux.log_wr.sg_list = &waux.log_sge;
+                waux.log_wr.num_sge = 1;
+                waux.log_wr.opcode = IBV_WR_RDMA_WRITE;
+                waux.log_wr.send_flags = IBV_SEND_INLINE;
+                st->slots[i].witness_ptr = &waux;
             }
             st->last_failover_count = stat_failovers_.load(std::memory_order_relaxed);
             chain_state_ = std::move(st);
@@ -2062,7 +2095,7 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
         }
         old_rc->EnsureHwFenced();
         if (old_rc->scq != nullptr) {
-            std::lock_guard<std::mutex> sq_lk(old_rc->sq_mu);
+            std::lock_guard<FastSpinLock> sq_lk(old_rc->sq_mu);
             ibv_wc drain_wcs[32];
             while (true) {
                 const int n = ibv_poll_cq(old_rc->scq, 32, drain_wcs);
@@ -2131,7 +2164,7 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
             }
         }
         Status sw = node_->SwitchSingleQueue(shared_from_this(), failed_epoch, reason,
-                                             /*fence_remote_explicitly=*/true);
+                                             /*fence_remote_explicitly=*/false);
         if (!sw.ok() && !node_->config_.enable_tcp_fallback) {
             if (recovery_telemetry_.load(std::memory_order_relaxed)) {
                 std::printf(
@@ -2160,6 +2193,13 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
             std::fflush(stdout);
         }
         return Status::Ok();
+    }
+
+    // Enforce Fence-and-Drain-Before-Replay on the responder BEFORE inspecting `inbound_log_`
+    // or replaying any uncertain WR, even when `OnLocalNicEvent` already bridged `path_epoch_`
+    // to `kRdmaDc` locally!
+    if (failed_epoch != 0 && node_ != nullptr && peer_) {
+        node_->FenceRemoteQueueEpoch(peer_->peer_node_id, queue_id_, failed_epoch);
     }
 
     // 3. Fetch remote inbound completion log (stabilizing briefly if any WRITEs are in flight so
@@ -2333,7 +2373,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
     }
 
     AsyncChainState* st = EnsureAsyncChainState();
-    std::lock_guard<std::mutex> clk(st->mu);
+    std::lock_guard<FastSpinLock> clk(st->mu);
 
     // Count chain depth first; detect any 2-phase CAS (`RAID_SLOW_PATH=1` or non-unique `cmp == swap`)
     // or cross-tier atomic serialization (`peer_->tcp_mode_active`).
@@ -2377,8 +2417,8 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                 force_sync_chain ||
                 (st->tail_seq - st->head_seq + chain_len > AsyncChainState::kSlotCap - 8) ||
                 (st->next_span - st->head_span >= AsyncChainState::kSpanCap - 8) ||
-                (st->rc_inflight_spans >= 64) ||
-                (st->rc_inflight_wrs + chain_len * 2 >= 192);
+                (st->rc_inflight_spans >= 128) ||
+                (st->rc_inflight_wrs + chain_len * 2 >= 256);
 
             if (route_changed || need_space) {
                 const uint64_t wait_deadline = SteadyUs() +
@@ -2388,8 +2428,8 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                        (!route_changed && !force_sync_chain &&
                         ((st->tail_seq - st->head_seq + chain_len > AsyncChainState::kSlotCap - 8) ||
                          (st->next_span - st->head_span >= AsyncChainState::kSpanCap - 8) ||
-                         (st->rc_inflight_spans >= 64) ||
-                         (st->rc_inflight_wrs + chain_len * 2 >= 192)))) {
+                         (st->rc_inflight_spans >= 128) ||
+                         (st->rc_inflight_wrs + chain_len * 2 >= 256)))) {
                     if (st->posted_rc->fenced.load(std::memory_order_acquire) ||
                         SteadyUs() >= wait_deadline) {
                         faulted = true;
@@ -2398,7 +2438,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                     ibv_wc wcs[16];
                     int n = 0;
                     {
-                        std::lock_guard<std::mutex> sq_lk(st->posted_rc->sq_mu);
+                        std::lock_guard<FastSpinLock> sq_lk(st->posted_rc->sq_mu);
                         n = ibv_poll_cq(st->posted_rc->scq, 16, wcs);
                     }
                     if (n < 0) {
@@ -2559,13 +2599,33 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
 
         const uint64_t begin_seq = st->tail_seq;
         uint64_t cur_seq = begin_seq;
+        const bool blind_mode = blind_retransmit_.load(std::memory_order_relaxed);
+        const bool want_onesided_witness =
+            !blind_mode &&
+            (onesided_witness_.load(std::memory_order_relaxed) ||
+             (AdaptiveWitnessEnabled() && (st->rc_inflight_spans >= 4 || chain_len >= 4)));
+
+        static constexpr size_t kStackWrCap = 32;
+        ibv_send_wr stack_wrs[kStackWrCap];
+        ibv_sge stack_sges[kStackWrCap];
+        std::unique_ptr<ibv_send_wr[]> heap_wrs;
+        std::unique_ptr<ibv_sge[]> heap_sges;
+        ibv_send_wr* wr_arr = stack_wrs;
+        ibv_sge* sge_arr = stack_sges;
+        if (chain_len > kStackWrCap) {
+            heap_wrs = std::make_unique<ibv_send_wr[]>(chain_len);
+            heap_sges = std::make_unique<ibv_sge[]>(chain_len);
+            wr_arr = heap_wrs.get();
+            sge_arr = heap_sges.get();
+        }
 
         ibv_send_wr* hw_head = nullptr;
         ibv_send_wr* hw_tail = nullptr;
         uint64_t raw_tail_wr_id = 0;
         uint32_t hw_wr_count = 0;
+        size_t wr_idx = 0;
 
-        for (ibv_send_wr* p = wr_chain; p != nullptr; p = p->next) {
+        for (ibv_send_wr* p = wr_chain; p != nullptr; p = p->next, ++wr_idx) {
             auto& ws = st->slots[cur_seq & (AsyncChainState::kSlotCap - 1)];
             ws.seq = cur_seq;
             ws.slot = static_cast<uint16_t>(cur_seq & (AsyncChainState::kSlotCap - 1));
@@ -2575,7 +2635,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             ws.length = p->sg_list[0].length;
             ws.orig_flags = p->send_flags;
             ws.active = true;
-            ws.has_saved_payload = false;
+            ws.saved_ptr = nullptr;
 
             uint32_t lkey = 0;
             if (!ResolveLocalLkeyFast(st, ws.local_addr, ws.length, local_nic, &lkey)) {
@@ -2595,78 +2655,106 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                 return Status::OutOfBounds("PostSendChain: remote address outside registered MR");
             }
 
-            ws.hw_sge.addr = p->sg_list[0].addr;
-            ws.hw_sge.length = ws.length;
-            ws.hw_sge.lkey = lkey;
+            ibv_sge& hw_sge = sge_arr[wr_idx];
+            hw_sge.addr = p->sg_list[0].addr;
+            hw_sge.length = ws.length;
+            hw_sge.lkey = lkey;
 
-            ws.hw_wr.wr_id = 0;
-            ws.hw_wr.next = nullptr;
-            ws.hw_wr.sg_list = &ws.hw_sge;
-            ws.hw_wr.num_sge = 1;
-            ws.hw_wr.send_flags = 0;
-            ws.hw_wr.imm_data = 0;
+            ibv_send_wr& hw_wr = wr_arr[wr_idx];
+            hw_wr.wr_id = 0;
+            hw_wr.next = nullptr;
+            hw_wr.sg_list = &hw_sge;
+            hw_wr.num_sge = 1;
+            hw_wr.send_flags = 0;
+            hw_wr.imm_data = 0;
 
-            ibv_send_wr* slot_tail = &ws.hw_wr;
+            ibv_send_wr* slot_tail = &hw_wr;
 
             if (p->opcode == IBV_WR_RDMA_READ) {
-                ws.hw_wr.opcode = IBV_WR_RDMA_READ;
-                ws.hw_wr.wr.rdma.remote_addr = raw_raddr;
-                ws.hw_wr.wr.rdma.rkey = rkey;
+                hw_wr.opcode = IBV_WR_RDMA_READ;
+                hw_wr.wr.rdma.remote_addr = raw_raddr;
+                hw_wr.wr.rdma.rkey = rkey;
             } else if (p->opcode == IBV_WR_RDMA_WRITE ||
                        p->opcode == IBV_WR_RDMA_WRITE_WITH_IMM) {
-                // Backup small inline or unsignaled fire-and-forget writes (<=1 KiB) against
-                // immediate caller buffer reuse; signaled registered DMA buffers stay zero-copy!
-                const bool caller_may_reuse =
-                    ((p->send_flags & IBV_SEND_INLINE) != 0) ||
-                    ((p->send_flags & IBV_SEND_SIGNALED) == 0);
-                if (caller_may_reuse && ws.length > 0 &&
-                    ws.length <= AsyncChainState::kInlinePayloadCap &&
-                    ws.local_addr != nullptr) {
-                    std::memcpy(ws.inline_ptr, ws.local_addr, ws.length);
-                    ws.has_saved_payload = true;
+                // Unconditionally backup all small writes (<=1 KiB) into L2-hot `small_bufs`
+                // (<=64B, 64 KiB total) or `inline_bufs` (65..1024B) so coroutine buffer reuse
+                // can never corrupt selective replay; >1 KiB bulk KV blocks stay 100% zero-copy!
+                if (ws.length > 0 && ws.local_addr != nullptr) {
+                    if (ws.length <= AsyncChainState::kSmallPayloadCap) {
+                        std::memcpy(ws.small_ptr, ws.local_addr, ws.length);
+                        ws.saved_ptr = ws.small_ptr;
+                    } else if (ws.length <= AsyncChainState::kInlinePayloadCap) {
+                        std::memcpy(ws.inline_ptr, ws.local_addr, ws.length);
+                        ws.saved_ptr = ws.inline_ptr;
+                    }
                 }
-                ws.hw_wr.opcode = IBV_WR_RDMA_WRITE_WITH_IMM;
-                ws.hw_wr.imm_data = htonl(PackImmTag(ws.ts, ws.slot));
-                ws.hw_wr.wr.rdma.remote_addr = raw_raddr;
-                ws.hw_wr.wr.rdma.rkey = rkey;
-                if ((p->send_flags & IBV_SEND_INLINE) != 0 && ws.length > 0 && ws.length <= 256) {
-                    ws.hw_wr.send_flags |= IBV_SEND_INLINE;
+                hw_wr.wr.rdma.remote_addr = raw_raddr;
+                hw_wr.wr.rdma.rkey = rkey;
+                if ((p->send_flags & IBV_SEND_INLINE) != 0 && ws.length > 0 && ws.length <= 64) {
+                    hw_wr.send_flags |= IBV_SEND_INLINE;
+                }
+                if (blind_mode) {
+                    hw_wr.opcode = IBV_WR_RDMA_WRITE;
+                } else if (want_onesided_witness) {
+                    if (!remote_log_queried) {
+                        has_remote_log =
+                            GetRemoteLogAccess(remote_nic, &remote_log_base, &remote_log_rkey);
+                        remote_log_queried = true;
+                    }
+                    if (has_remote_log) {
+                        hw_wr.opcode = IBV_WR_RDMA_WRITE;
+                        auto& waux = *ws.witness_ptr;
+                        waux.log_slot.time_stamp = ws.ts;
+                        waux.log_wr.wr_id = 0;
+                        waux.log_wr.next = nullptr;
+                        waux.log_wr.send_flags = IBV_SEND_INLINE;
+                        waux.log_wr.wr.rdma.remote_addr =
+                            remote_log_base +
+                            static_cast<uint64_t>(ws.slot) * sizeof(CompletionLogSlot);
+                        waux.log_wr.wr.rdma.rkey = remote_log_rkey;
+                        hw_wr.next = &waux.log_wr;
+                        slot_tail = &waux.log_wr;
+                        ++hw_wr_count;
+                    } else {
+                        hw_wr.opcode = IBV_WR_RDMA_WRITE_WITH_IMM;
+                        hw_wr.imm_data = htonl(PackImmTag(ws.ts, ws.slot));
+                    }
+                } else {
+                    hw_wr.opcode = IBV_WR_RDMA_WRITE_WITH_IMM;
+                    hw_wr.imm_data = htonl(PackImmTag(ws.ts, ws.slot));
                 }
             } else if (p->opcode == IBV_WR_ATOMIC_CMP_AND_SWP) {
                 ws.compare_val = p->wr.atomic.compare_add;
                 ws.swap_val = p->wr.atomic.swap;
-                ws.hw_wr.opcode = IBV_WR_ATOMIC_CMP_AND_SWP;
-                ws.hw_wr.wr.atomic.remote_addr = raw_raddr;
-                ws.hw_wr.wr.atomic.rkey = rkey;
-                ws.hw_wr.wr.atomic.compare_add = ws.compare_val;
-                ws.hw_wr.wr.atomic.swap = ws.swap_val;
+                hw_wr.opcode = IBV_WR_ATOMIC_CMP_AND_SWP;
+                hw_wr.wr.atomic.remote_addr = raw_raddr;
+                hw_wr.wr.atomic.rkey = rkey;
+                hw_wr.wr.atomic.compare_add = ws.compare_val;
+                hw_wr.wr.atomic.swap = ws.swap_val;
             } else if (p->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD) {
                 ws.compare_val = p->wr.atomic.compare_add;
-                ws.hw_wr.opcode = IBV_WR_ATOMIC_FETCH_AND_ADD;
-                ws.hw_wr.wr.atomic.remote_addr = raw_raddr;
-                ws.hw_wr.wr.atomic.rkey = rkey;
-                ws.hw_wr.wr.atomic.compare_add = ws.compare_val;
+                hw_wr.opcode = IBV_WR_ATOMIC_FETCH_AND_ADD;
+                hw_wr.wr.atomic.remote_addr = raw_raddr;
+                hw_wr.wr.atomic.rkey = rkey;
+                hw_wr.wr.atomic.compare_add = ws.compare_val;
 
                 if (!remote_log_queried) {
                     has_remote_log =
                         GetRemoteLogAccess(remote_nic, &remote_log_base, &remote_log_rkey);
                     remote_log_queried = true;
                 }
-                if (has_remote_log && !blind_retransmit_.load(std::memory_order_relaxed)) {
-                    ws.log_slot = {ws.ts, 1, 0, 0};
-                    ws.log_sge.addr = reinterpret_cast<uintptr_t>(&ws.log_slot);
-                    ws.log_sge.length = sizeof(CompletionLogSlot);
-                    ws.log_sge.lkey = 0;
-                    std::memset(&ws.log_wr, 0, sizeof(ws.log_wr));
-                    ws.log_wr.sg_list = &ws.log_sge;
-                    ws.log_wr.num_sge = 1;
-                    ws.log_wr.opcode = IBV_WR_RDMA_WRITE;
-                    ws.log_wr.send_flags = IBV_SEND_INLINE;
-                    ws.log_wr.wr.rdma.remote_addr =
-                        remote_log_base + static_cast<uint64_t>(ws.slot) * sizeof(CompletionLogSlot);
-                    ws.log_wr.wr.rdma.rkey = remote_log_rkey;
-                    ws.hw_wr.next = &ws.log_wr;
-                    slot_tail = &ws.log_wr;
+                if (has_remote_log && !blind_mode) {
+                    auto& waux = *ws.witness_ptr;
+                    waux.log_slot.time_stamp = ws.ts;
+                    waux.log_wr.wr_id = 0;
+                    waux.log_wr.next = nullptr;
+                    waux.log_wr.send_flags = IBV_SEND_INLINE;
+                    waux.log_wr.wr.rdma.remote_addr =
+                        remote_log_base +
+                        static_cast<uint64_t>(ws.slot) * sizeof(CompletionLogSlot);
+                    waux.log_wr.wr.rdma.rkey = remote_log_rkey;
+                    hw_wr.next = &waux.log_wr;
+                    slot_tail = &waux.log_wr;
                     ++hw_wr_count;
                 }
             } else {
@@ -2675,9 +2763,9 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             }
 
             if (hw_tail != nullptr) {
-                hw_tail->next = &ws.hw_wr;
+                hw_tail->next = &hw_wr;
             } else {
-                hw_head = &ws.hw_wr;
+                hw_head = &hw_wr;
             }
             hw_tail = slot_tail;
             raw_tail_wr_id = p->wr_id;
@@ -2700,7 +2788,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
         int post_rc = -1;
         ibv_send_wr* hw_bad = nullptr;
         {
-            std::lock_guard<std::mutex> sq_lk(rc->sq_mu);
+            std::lock_guard<FastSpinLock> sq_lk(rc->sq_mu);
             if (!rc->fenced.load(std::memory_order_seq_cst)) {
                 post_rc = ibv_post_send(rc->qp, hw_head, &hw_bad);
             }
@@ -2717,7 +2805,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                 ibv_wc wcs[16];
                 int n = 0;
                 {
-                    std::lock_guard<std::mutex> sq_lk(rc->sq_mu);
+                    std::lock_guard<FastSpinLock> sq_lk(rc->sq_mu);
                     n = ibv_poll_cq(rc->scq, 16, wcs);
                 }
                 if (n < 0) {
@@ -2732,7 +2820,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                     st->MarkSpanCompleted(wcs[i].wr_id, /*queue_for_user=*/true);
                 }
                 if (!cqe_err && n > 0) {
-                    std::lock_guard<std::mutex> sq_lk(rc->sq_mu);
+                    std::lock_guard<FastSpinLock> sq_lk(rc->sq_mu);
                     if (!rc->fenced.load(std::memory_order_seq_cst)) {
                         hw_bad = nullptr;
                         post_rc = ibv_post_send(rc->qp, hw_head, &hw_bad);
@@ -2759,7 +2847,9 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             st->last_posted_span = span_seq;
             ++st->rc_inflight_spans;
             st->rc_inflight_wrs += hw_wr_count;
-            stat_ops_rdma_rc_.fetch_add(chain_len, std::memory_order_relaxed);
+            stat_ops_rdma_rc_.store(
+                stat_ops_rdma_rc_.load(std::memory_order_relaxed) + chain_len,
+                std::memory_order_relaxed);
             return Status::Ok();
         }
 
@@ -2855,7 +2945,7 @@ int LogicalQueue::PollSendCompletions(int max_entries, ibv_wc* wc_out) {
         return 0;
     }
     AsyncChainState* st = chain_state_.get();
-    std::lock_guard<std::mutex> clk(st->mu);
+    std::lock_guard<FastSpinLock> clk(st->mu);
 
     auto pop_batch = [&]() -> int {
         int out_n = 0;
@@ -2891,7 +2981,7 @@ int LogicalQueue::PollSendCompletions(int max_entries, ibv_wc* wc_out) {
         const int poll_cap = std::min<int>(32, std::max<int>(16, max_entries));
         int n = 0;
         {
-            std::lock_guard<std::mutex> sq_lk(st->posted_rc->sq_mu);
+            std::lock_guard<FastSpinLock> sq_lk(st->posted_rc->sq_mu);
             n = ibv_poll_cq(st->posted_rc->scq, poll_cap, raw_wcs);
         }
         if (n == 0) {
@@ -2952,7 +3042,7 @@ Status LogicalQueue::PollTillCompletion(ibv_wc* wc_out) {
         return Status::Ok();
     }
     AsyncChainState* st = chain_state_.get();
-    std::lock_guard<std::mutex> clk(st->mu);
+    std::lock_guard<FastSpinLock> clk(st->mu);
 
     const uint64_t target_span = st->last_posted_span;
     if (target_span == 0) {
@@ -3000,7 +3090,7 @@ Status LogicalQueue::PollTillCompletion(ibv_wc* wc_out) {
         ibv_wc raw_wc{};
         int n = 0;
         {
-            std::lock_guard<std::mutex> sq_lk(st->posted_rc->sq_mu);
+            std::lock_guard<FastSpinLock> sq_lk(st->posted_rc->sq_mu);
             n = ibv_poll_cq(st->posted_rc->scq, 1, &raw_wc);
         }
         if (n == 0) {
@@ -3040,7 +3130,7 @@ void LogicalQueue::DiscardRecoveredCompletion(uint64_t wr_id) {
         return;
     }
     AsyncChainState* st = chain_state_.get();
-    std::lock_guard<std::mutex> clk(st->mu);
+    std::lock_guard<FastSpinLock> clk(st->mu);
     st->EraseReady(wr_id);
 }
 
@@ -3051,7 +3141,7 @@ void LogicalQueue::InjectRcErrorForTest() {
         cur = active_rc_;
     }
     if (cur && cur->qp != nullptr) {
-        std::lock_guard<std::mutex> sq_lk(cur->sq_mu);
+        std::lock_guard<FastSpinLock> sq_lk(cur->sq_mu);
         cur->hw_fenced.store(true, std::memory_order_release);
         (void)FenceQpToError(cur->qp);
         if (cur->scq != nullptr) {

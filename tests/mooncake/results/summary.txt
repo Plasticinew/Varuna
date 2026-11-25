@@ -1,0 +1,18 @@
+=== MOONCAKE + R-AID 5-TRIAL SUMMARY ===
+steady op=write block=4096 proto=rdma: gbps=22.457 (-0.296/+0.095) p50_us=180.84 p99_us=188.09
+steady op=write block=4096 proto=raid: gbps=22.843 (-0.002/+0.098) p50_us=182.52 p99_us=184.55
+steady op=write block=16384 proto=rdma: gbps=23.125 (-0.002/+0.000) p50_us=719.77 p99_us=741.61
+steady op=write block=16384 proto=raid: gbps=23.120 (-0.003/+0.000) p50_us=724.54 p99_us=812.18
+steady op=write block=65536 proto=rdma: gbps=23.140 (-0.000/+0.001) p50_us=2894.42 p99_us=2915.63
+steady op=write block=65536 proto=raid: gbps=23.140 (-0.000/+0.000) p50_us=2898.97 p99_us=3008.75
+steady op=read block=4096 proto=rdma: gbps=23.095 (-0.004/+0.003) p50_us=175.92 p99_us=183.41
+steady op=read block=4096 proto=raid: gbps=23.096 (-0.004/+0.002) p50_us=180.64 p99_us=188.37
+steady op=read block=16384 proto=rdma: gbps=23.135 (-0.005/+0.000) p50_us=718.00 p99_us=790.39
+steady op=read block=16384 proto=raid: gbps=23.135 (-0.003/+0.001) p50_us=724.79 p99_us=888.67
+steady op=read block=65536 proto=rdma: gbps=23.143 (-0.000/+0.000) p50_us=2893.44 p99_us=2990.38
+steady op=read block=65536 proto=raid: gbps=23.143 (-0.000/+0.000) p50_us=2898.53 p99_us=3050.38
+failover mode=stock: max_stall_ms=4963.434 (-26.339/+100.974) median_ok_batches=4962 total_failed_batches=0 kv_corrupt=0 dc_ops=0 retransmits=0 skipped=0
+failover mode=blind: max_stall_ms=10.487 (-0.420/+2.543) median_ok_batches=30875 total_failed_batches=0 kv_corrupt=0 dc_ops=6800 retransmits=32 skipped=0
+failover mode=selective: max_stall_ms=9.182 (-0.017/+0.575) median_ok_batches=30844 total_failed_batches=0 kv_corrupt=0 dc_ops=7246 retransmits=56 skipped=56
+notify proto=rdma: total=320 client_completed=320 delivered=101 lost=219 dups=0 kv_corrupt=0
+notify proto=raid: total=320 client_completed=320 delivered=320 lost=0 dups=0 kv_corrupt=0

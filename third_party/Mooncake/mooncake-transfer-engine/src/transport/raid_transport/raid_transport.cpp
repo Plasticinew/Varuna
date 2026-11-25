@@ -158,7 +158,7 @@ int RaidTransport::install(std::string& local_server_name,
     cfg.dc_bridge.mode = raid::core::DcBridgeMode::kAlways;
     cfg.dc_bridge.dci_pool_size = 8;
     cfg.nic_poll_ms = 5;
-    cfg.probe_interval_ms = 25;
+    cfg.health.probe_interval_ms = 25;
     cfg.enable_tcp_fallback = true;
 
     const char* dc_env = std::getenv("RAID_DC_MODE");
@@ -215,8 +215,12 @@ int RaidTransport::install(std::string& local_server_name,
         LOG(ERROR) << "RaidTransport: posix_memalign failed for notify ring";
         return ERR_MEMORY;
     }
-    std::memset(notify_ring_, 0, ring_bytes);
-    std::memset(notify_tx_staging_, 0, sizeof(NotifyWireSlot) * 16);
+    for (size_t i = 0; i < kNotifyRingSlots; ++i) {
+        notify_ring_[i] = NotifyWireSlot{};
+    }
+    for (size_t i = 0; i < 16; ++i) {
+        notify_tx_staging_[i] = NotifyWireSlot{};
+    }
 
     if (!raid_node_
              ->RegisterMemory(notify_ring_, ring_bytes, &notify_ring_mr_,
@@ -317,9 +321,9 @@ int RaidTransport::registerLocalMemory(void* addr, size_t length,
 #ifdef ENABLE_MULTI_PROTOCOL
     bdesc.protocol = "raid";
 #endif
-    bdesc.lkey.push_back(mr.lkey);
+    bdesc.lkey.push_back(mr.region_id);
     if (remote_accessible) {
-        bdesc.rkey.push_back(mr.rkey);
+        bdesc.rkey.push_back(mr.region_id);
     }
 
     int rc = metadata_->addLocalMemoryBuffer(bdesc, update_metadata);
@@ -468,10 +472,17 @@ int RaidTransport::drainLaneLocked(QueueLane* lane) {
             // Unrecoverable error across all tiers: fail remaining slices on
             // this lane so Mooncake batch terminates cleanly instead of hanging.
             for (size_t i = 0; i < kInflightCap; ++i) {
-                if (Slice* sl = lane->inflight_slices[i]) {
-                    lane->inflight_slices[i] = nullptr;
+                InflightSpan& sp = lane->inflight_spans[i];
+                if (sp.count > 0) {
+                    const uint8_t cnt = sp.count;
+                    sp.count = 0;
                     if (lane->inflight_count > 0) --lane->inflight_count;
-                    sl->markFailed();
+                    for (uint8_t k = 0; k < cnt; ++k) {
+                        if (Slice* sl = sp.slices[k]) {
+                            sp.slices[k] = nullptr;
+                            sl->markFailed();
+                        }
+                    }
                 }
             }
             return -1;
@@ -479,12 +490,17 @@ int RaidTransport::drainLaneLocked(QueueLane* lane) {
         if (n == 0) break;
         for (int i = 0; i < n; ++i) {
             const uint64_t wid = wcs[i].wr_id;
-            Slice*& slot = lane->inflight_slices[wid & (kInflightCap - 1)];
-            if (slot != nullptr) {
-                Slice* done = slot;
-                slot = nullptr;
+            InflightSpan& sp = lane->inflight_spans[wid & (kInflightCap - 1)];
+            if (sp.count > 0) {
+                const uint8_t cnt = sp.count;
+                sp.count = 0;
                 if (lane->inflight_count > 0) --lane->inflight_count;
-                done->markSuccess();
+                for (uint8_t k = 0; k < cnt; ++k) {
+                    if (Slice* done = sp.slices[k]) {
+                        sp.slices[k] = nullptr;
+                        done->markSuccess();
+                    }
+                }
                 ++total;
             }
         }
@@ -550,6 +566,111 @@ Status RaidTransport::submitTransferTask(
     const size_t base_lane =
         rr_lane_cursor_.fetch_add(1, std::memory_order_relaxed);
 
+    struct PendingSliceOp {
+        PeerChannelSet* peer = nullptr;
+        size_t lane_idx = 0;
+        Slice* slice = nullptr;
+        void* src_ptr = nullptr;
+        uint64_t dst_addr = 0;
+        uint32_t length = 0;
+        ibv_wr_opcode opcode = IBV_WR_RDMA_WRITE;
+    };
+    std::array<std::vector<PendingSliceOp>, kLanesPerPeer> lane_buckets;
+
+    auto flush_bucket = [&](size_t lidx) -> Status {
+        auto& vec = lane_buckets[lidx];
+        if (vec.empty()) return Status::OK();
+
+        size_t pos = 0;
+        while (pos < vec.size()) {
+            PeerChannelSet* peer = vec[pos].peer;
+            QueueLane* lane = peer->lanes[lidx].get();
+            std::lock_guard<std::mutex> llk(lane->mu);
+
+            while (lane->inflight_count >= 56) {
+                if (drainLaneLocked(lane) < 0) {
+                    for (size_t rem = pos; rem < vec.size(); ++rem) {
+                        vec[rem].slice->markFailed();
+                    }
+                    vec.clear();
+                    return Status::InvalidArgument(
+                        "RaidTransport: lane drain failed");
+                }
+                if (lane->inflight_count >= 56) {
+                    std::this_thread::yield();
+                }
+            }
+
+            uint64_t wid = lane->next_wr_id++;
+            if (wid == 0 || wid == 0xdeadbeefcafebabeULL) {
+                wid = lane->next_wr_id++;
+            }
+            while (lane->inflight_spans[wid & (kInflightCap - 1)].count != 0) {
+                if (drainLaneLocked(lane) < 0) {
+                    for (size_t rem = pos; rem < vec.size(); ++rem) {
+                        vec[rem].slice->markFailed();
+                    }
+                    vec.clear();
+                    return Status::InvalidArgument(
+                        "RaidTransport: lane slot drain failed");
+                }
+            }
+
+            ibv_send_wr wrs[kMaxChainSlices]{};
+            ibv_sge sges[kMaxChainSlices]{};
+            InflightSpan& sp = lane->inflight_spans[wid & (kInflightCap - 1)];
+            uint8_t n_chain = 0;
+            while (pos < vec.size() && vec[pos].peer == peer &&
+                   n_chain < kMaxChainSlices) {
+                const PendingSliceOp& op = vec[pos];
+                sges[n_chain].addr = reinterpret_cast<uintptr_t>(op.src_ptr);
+                sges[n_chain].length = op.length;
+                sges[n_chain].lkey = 0;
+
+                wrs[n_chain].wr_id = 0;
+                wrs[n_chain].sg_list = &sges[n_chain];
+                wrs[n_chain].num_sge = 1;
+                wrs[n_chain].opcode = op.opcode;
+                wrs[n_chain].send_flags = 0;
+                wrs[n_chain].wr.rdma.remote_addr = op.dst_addr;
+                wrs[n_chain].wr.rdma.rkey = 0;
+                wrs[n_chain].next = nullptr;
+                if (n_chain > 0) {
+                    wrs[n_chain - 1].next = &wrs[n_chain];
+                }
+                sp.slices[n_chain] = op.slice;
+                ++n_chain;
+                ++pos;
+            }
+            wrs[n_chain - 1].wr_id = wid;
+            wrs[n_chain - 1].send_flags = IBV_SEND_SIGNALED;
+            sp.count = n_chain;
+            ++lane->inflight_count;
+
+            ibv_send_wr* bad_wr = nullptr;
+            raid::Status pst =
+                lane->q->PostSendChain(&wrs[0], &bad_wr, static_cast<int64_t>(wid));
+            if (!pst.ok()) {
+                sp.count = 0;
+                --lane->inflight_count;
+                for (uint8_t k = 0; k < n_chain; ++k) {
+                    if (Slice* s = sp.slices[k]) {
+                        sp.slices[k] = nullptr;
+                        s->markFailed();
+                    }
+                }
+                for (size_t rem = pos; rem < vec.size(); ++rem) {
+                    vec[rem].slice->markFailed();
+                }
+                vec.clear();
+                return Status::InvalidArgument(
+                    "RaidTransport: PostSendChain failed: " + pst.ToString());
+            }
+        }
+        vec.clear();
+        return Status::OK();
+    };
+
     for (size_t ti = 0; ti < task_list.size(); ++ti) {
         TransferTask& task = *task_list[ti];
         for (size_t ri = 0; ri < task.request_count; ++ri) {
@@ -574,6 +695,9 @@ Status RaidTransport::submitTransferTask(
                 cached_desc = metadata_->getSegmentDescByID(cached_sid);
                 cached_peer = getOrConnectPeer(cached_sid, cached_desc);
                 if (!cached_peer) {
+                    for (size_t l = 0; l < kLanesPerPeer; ++l) {
+                        (void)flush_bucket(l);
+                    }
                     Slice* sl = getSliceCache().allocate();
                     sl->source_addr = req.source;
                     sl->length = 0;
@@ -588,6 +712,7 @@ Status RaidTransport::submitTransferTask(
                 }
             }
 
+            const size_t lidx = (base_lane + ti) % kLanesPerPeer;
             size_t offset = 0;
             while (offset < req.length) {
                 const size_t chunk =
@@ -607,69 +732,26 @@ Status RaidTransport::submitTransferTask(
                 task.slice_list.push_back(sl);
                 __atomic_fetch_add(&task.slice_count, 1, __ATOMIC_ACQ_REL);
 
-                QueueLane* lane =
-                    cached_peer->lanes[(base_lane + ti) % kLanesPerPeer].get();
-                std::lock_guard<std::mutex> llk(lane->mu);
-
-                // Harvest CQEs proactively when lane window approaches 56 spans.
-                while (lane->inflight_count >= 56) {
-                    if (drainLaneLocked(lane) < 0) {
-                        sl->markFailed();
-                        return Status::InvalidArgument(
-                            "RaidTransport: lane drain failed");
-                    }
-                    if (lane->inflight_count >= 56) {
-                        std::this_thread::yield();
-                    }
-                }
-
-                uint64_t wid = lane->next_wr_id++;
-                if (wid == 0 || wid == 0xdeadbeefcafebabeULL) {
-                    wid = lane->next_wr_id++;
-                }
-                while (lane->inflight_slices[wid & (kInflightCap - 1)] !=
-                       nullptr) {
-                    if (drainLaneLocked(lane) < 0) {
-                        sl->markFailed();
-                        return Status::InvalidArgument(
-                            "RaidTransport: lane slot drain failed");
-                    }
-                }
-
-                ibv_sge sge{};
-                sge.addr = reinterpret_cast<uintptr_t>(src_ptr);
-                sge.length = static_cast<uint32_t>(chunk);
-                sge.lkey = 0;
-
-                ibv_send_wr wr{};
-                wr.wr_id = wid;
-                wr.sg_list = &sge;
-                wr.num_sge = 1;
-                wr.opcode = (req.opcode == TransferRequest::READ)
+                PendingSliceOp op{};
+                op.peer = cached_peer.get();
+                op.lane_idx = lidx;
+                op.slice = sl;
+                op.src_ptr = src_ptr;
+                op.dst_addr = dst_addr;
+                op.length = static_cast<uint32_t>(chunk);
+                op.opcode = (req.opcode == TransferRequest::READ)
                                 ? IBV_WR_RDMA_READ
                                 : IBV_WR_RDMA_WRITE;
-                wr.send_flags = IBV_SEND_SIGNALED;
-                wr.wr.rdma.remote_addr = dst_addr;
-                wr.wr.rdma.rkey = 0;
-
-                lane->inflight_slices[wid & (kInflightCap - 1)] = sl;
-                ++lane->inflight_count;
-
-                ibv_send_wr* bad_wr = nullptr;
-                raid::Status pst = lane->q->PostSendChain(
-                    &wr, &bad_wr, static_cast<int64_t>(wid));
-                if (!pst.ok()) {
-                    lane->inflight_slices[wid & (kInflightCap - 1)] = nullptr;
-                    --lane->inflight_count;
-                    sl->markFailed();
-                    return Status::InvalidArgument(
-                        "RaidTransport: PostSendChain failed: " +
-                        pst.ToString());
-                }
+                lane_buckets[lidx].push_back(op);
 
                 offset += chunk;
             }
         }
+    }
+
+    for (size_t l = 0; l < kLanesPerPeer; ++l) {
+        Status fst = flush_bucket(l);
+        if (!fst.ok()) return fst;
     }
 
     return Status::OK();
@@ -729,7 +811,7 @@ int RaidTransport::sendRaidNotify(
         (static_cast<uint64_t>(local_node_id_) << 32) | (seq & 0xFFFFFFFFULL);
 
     NotifyWireSlot* staging = &notify_tx_staging_[seq & 15u];
-    std::memset(staging, 0, sizeof(*staging));
+    *staging = NotifyWireSlot{};
     staging->sender_uid = uid;
     staging->name_len = static_cast<uint32_t>(
         std::min<size_t>(notify.name.size(), sizeof(staging->name) - 1));
@@ -791,7 +873,7 @@ RaidTransport::StatsSnapshot RaidTransport::collectStats() const {
         const auto& pcs = kv.second;
         for (size_t i = 0; i < kLanesPerPeer; ++i) {
             if (pcs->lanes[i] && pcs->lanes[i]->q) {
-                const auto st = pcs->lanes[i]->q->SnapshotStats();
+                const auto st = pcs->lanes[i]->q->GetStats();
                 out.ops_rdma_rc += st.ops_rdma_rc;
                 out.ops_rdma_dc += st.ops_rdma_dc;
                 out.ops_tcp += st.ops_tcp;
@@ -802,7 +884,7 @@ RaidTransport::StatsSnapshot RaidTransport::collectStats() const {
             }
         }
         if (pcs->notify_q) {
-            const auto st = pcs->notify_q->SnapshotStats();
+            const auto st = pcs->notify_q->GetStats();
             out.ops_rdma_rc += st.ops_rdma_rc;
             out.ops_rdma_dc += st.ops_rdma_dc;
             out.ops_tcp += st.ops_tcp;

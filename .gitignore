@@ -5,11 +5,14 @@ tests/motor/build-varuna/
 tests/motor/build-varuna-probe/
 tests/herd_rpc/build/
 tests/gpu_semantic/build/
+tests/mooncake/build/
+third_party/Mooncake/build-raid/
 
 # Motor benchmark logs and profiles
 tests/motor/perf/logs/
 tests/motor/bench_results/
 tests/herd_rpc/perf/logs/
+tests/mooncake/results/logs/
 *.prof
 
 # Compiler and editor leftovers

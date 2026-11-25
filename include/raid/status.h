@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -55,9 +56,25 @@ class Status {
 public:
     Status() = default;
     Status(StatusCode code, std::string message)
-        : code_(code), message_(std::move(message)) {}
+        : code_(code),
+          message_(message.empty() ? nullptr : std::make_unique<std::string>(std::move(message))) {}
 
-    static Status Ok() { return Status(); }
+    Status(const Status& other)
+        : code_(other.code_),
+          message_(other.message_ ? std::make_unique<std::string>(*other.message_) : nullptr) {}
+
+    Status& operator=(const Status& other) {
+        if (this != &other) {
+            code_ = other.code_;
+            message_ = other.message_ ? std::make_unique<std::string>(*other.message_) : nullptr;
+        }
+        return *this;
+    }
+
+    Status(Status&&) noexcept = default;
+    Status& operator=(Status&&) noexcept = default;
+
+    static Status Ok() noexcept { return Status(); }
     static Status InvalidArgument(std::string msg) {
         return Status(StatusCode::kInvalidArgument, std::move(msg));
     }
@@ -95,8 +112,11 @@ public:
     bool ok() const { return code_ == StatusCode::kOk; }
     explicit operator bool() const { return ok(); }
 
-    StatusCode code() const { return code_; }
-    const std::string& message() const { return message_; }
+    StatusCode code() const noexcept { return code_; }
+    const std::string& message() const {
+        static const std::string kEmpty;
+        return message_ ? *message_ : kEmpty;
+    }
 
     // Recoverable transport errors trigger R-AID failover / downgrade.
     bool IsRecoverableTransportError() const {
@@ -109,15 +129,15 @@ public:
         if (ok()) {
             return "OK";
         }
-        if (message_.empty()) {
+        if (!message_ || message_->empty()) {
             return StatusCodeName(code_);
         }
-        return std::string(StatusCodeName(code_)) + ": " + message_;
+        return std::string(StatusCodeName(code_)) + ": " + *message_;
     }
 
 private:
     StatusCode code_ = StatusCode::kOk;
-    std::string message_;
+    std::unique_ptr<std::string> message_;
 };
 
 }  // namespace raid

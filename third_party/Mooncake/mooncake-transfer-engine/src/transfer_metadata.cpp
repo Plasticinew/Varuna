@@ -537,7 +537,7 @@ static int encodeMultiProtocolSegmentDesc(
             bufferJSON["lkey"] = lkeyJSON;
             if (!buffer.shm_name.empty())
                 bufferJSON["shm_name"] = buffer.shm_name;
-        } else if (buffer.protocol == "tcp") {
+        } else if (buffer.protocol == "tcp" || buffer.protocol == "raid") {
             bufferJSON["addr"] = static_cast<Json::UInt64>(buffer.addr);
             if (!buffer.shm_name.empty())
                 bufferJSON["shm_name"] = buffer.shm_name;
@@ -667,6 +667,7 @@ int TransferMetadata::encodeSegmentDesc(const SegmentDesc &desc,
         segmentJSON["buffers"] = buffersJSON;
         segmentJSON["priority_matrix"] = desc.topology.toJson();
     } else if (segmentJSON["protocol"] == "tcp" ||
+               segmentJSON["protocol"] == "raid" ||
                segmentJSON["protocol"] == "flagcx") {
         Json::Value buffersJSON(Json::arrayValue);
         for (const auto &buffer : desc.buffers) {
@@ -950,7 +951,7 @@ decodeMultiProtocolSegmentDesc(Json::Value &segmentJSON,
                 buffer.shm_name = bufferJSON["shm_name"].asString();
             }
             desc->buffers.push_back(buffer);
-        } else if (buffer_protocol == "tcp") {
+        } else if (buffer_protocol == "tcp" || buffer_protocol == "raid") {
             TransferMetadata::BufferDesc buffer;
             buffer.name = bufferJSON["name"].asString();
             buffer.addr = bufferJSON["addr"].asUInt64();
@@ -1174,7 +1175,8 @@ TransferMetadata::decodeSegmentDesc(Json::Value &segmentJSON,
             LOG(WARNING) << "Corrupted segment descriptor, name "
                          << segment_name << " protocol " << desc->protocol;
         }
-    } else if (desc->protocol == "tcp" || desc->protocol == "flagcx") {
+    } else if (desc->protocol == "tcp" || desc->protocol == "raid" ||
+               desc->protocol == "flagcx") {
         for (const auto &bufferJSON : segmentJSON["buffers"]) {
             BufferDesc buffer;
             buffer.name = bufferJSON["name"].asString();
