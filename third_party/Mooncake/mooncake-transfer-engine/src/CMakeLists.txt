@@ -103,6 +103,16 @@ if(USE_BAREX)
   target_link_libraries(transfer_engine PUBLIC barex_transport)
 endif()
 
+if(USE_RAID)
+  target_link_libraries(
+    transfer_engine
+    PUBLIC "${RAID_BUILD_DIR}/source/libraid.a"
+           "${RAID_BUILD_DIR}/source/libraid_core.a"
+           "${RAID_BUILD_DIR}/source/libraid_dc_mlx5.a"
+           mlx5
+           ibverbs)
+endif()
+
 if(USE_CUDA)
   target_include_directories(transfer_engine
                              PRIVATE ${CUDAToolkit_INCLUDE_DIRS})

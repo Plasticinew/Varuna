@@ -67,6 +67,9 @@
 #include "transport/cxl_transport/cxl_transport.h"
 #endif
 #include "transport/shm_transport/shm_transport.h"
+#ifdef USE_RAID
+#include "transport/raid_transport/raid_transport.h"
+#endif
 #ifdef USE_UBSHMEM
 #include "transport/ascend_transport/ubshmem_transport/ubshmem_transport.h"
 #endif
@@ -668,6 +671,11 @@ Transport* MultiTransport::installTransport(const std::string& proto,
     else if (std::string(proto) == "shm") {
         transport = new ShmTransport();
     }
+#ifdef USE_RAID
+    else if (std::string(proto) == "raid") {
+        transport = new RaidTransport();
+    }
+#endif
 #ifdef USE_UBSHMEM
     else if (std::string(proto) == "ubshmem") {
         transport = new UBShmemTransport();
@@ -815,6 +823,7 @@ Status MultiTransport::selectTransport(const TransferRequest& entry,
             if (p == "musa") return std::getenv("MC_DISABLE_MUSA") ? 0 : 4;
             if (p == "shm") return 4;
             if (p == "cxl") return 3;
+            if (p == "raid") return 2;
             if (p == "rdma") return 2;
             if (p == "tcp") return 1;
             return 0;

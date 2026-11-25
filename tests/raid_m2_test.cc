@@ -361,6 +361,133 @@ void TestPostSendChainMicroOpcodes() {
     std::cout << "[PASS] TestPostSendChainMicroOpcodes" << std::endl;
 }
 
+void TestCrossTierAtomicIsolation() {
+    // Prefer real experimental RoCEv2 loopback on mlx5_2 (10.10.1.1) so RNIC IBV_ATOMIC_HCA
+    // PCIe atomics contend directly against host CPU LOCK XADD / LOCK CMPXCHG!
+    NodeConfig c1{}, c2{};
+    c1.node_id = 51;
+    c2.node_id = 52;
+
+    LocalNicConfig rnic{};
+    rnic.nic_id = 0;
+    rnic.rail_id = 0;
+    rnic.mlx_name = "mlx5_2";
+    rnic.eth_name = "ens1f0";
+    rnic.ip = "10.10.1.1";
+    rnic.port_num = 1;
+    rnic.ctrl_port = 0;
+    rnic.require_ipv4_gid = true;
+
+    std::unique_ptr<Node> n1, n2;
+    c1.nics.push_back(rnic);
+    c2.nics.push_back(rnic);
+    bool real_rdma = Node::Create(c1, &n1).ok() && Node::Create(c2, &n2).ok();
+    std::string bind_ip = "10.10.1.1";
+    if (!real_rdma) {
+        n1.reset();
+        n2.reset();
+        c1.nics.clear();
+        c2.nics.clear();
+        c1.tcp_binds.push_back({0, "", "127.0.0.1", 0});
+        c2.tcp_binds.push_back({0, "", "127.0.0.1", 0});
+        bind_ip = "127.0.0.1";
+        CHECK_OK(Node::Create(c1, &n1), "Create n1 fallback");
+        CHECK_OK(Node::Create(c2, &n2), "Create n2 fallback");
+    }
+
+    alignas(64) std::vector<uint64_t> local_words(64, 0);
+    alignas(64) std::vector<uint64_t> remote_words(64, 0);
+    MemRegion mr1{}, mr2{};
+    CHECK_OK(n1->RegisterMemory(local_words.data(), local_words.size() * sizeof(uint64_t), &mr1, 1),
+             "Reg local cross-tier");
+    CHECK_OK(n2->RegisterMemory(remote_words.data(), remote_words.size() * sizeof(uint64_t), &mr2, 1),
+             "Reg remote cross-tier");
+    CHECK_OK(n2->Start(), "Start n2 cross-tier");
+    CHECK_OK(n1->Start(), "Start n1 cross-tier");
+
+    NodeId pid = 0;
+    CHECK_OK(n1->ConnectPeer(bind_ip, n2->ControlBoundPorts()[0], &pid), "ConnectPeer cross-tier");
+
+    std::shared_ptr<LogicalQueue> q_rdma, q_tcp;
+    CHECK_OK(n1->OpenQueue(pid, &q_rdma, 201), "OpenQueue q_rdma");
+    CHECK_OK(n1->OpenQueue(pid, &q_tcp, 202), "OpenQueue q_tcp");
+    if (real_rdma) {
+        CHECK_TRUE(q_rdma->CurrentTier() == TransportTier::kRdmaRc, "q_rdma on RDMA_RC");
+    }
+    CHECK_OK(q_tcp->SetTransportPolicy(TransportPolicy::kForceTcp), "Force q_tcp onto TCP");
+    CHECK_TRUE(q_tcp->CurrentTier() == TransportTier::kTcp, "q_tcp on TCP");
+
+    constexpr int kIters = 400;
+    std::vector<std::atomic<int>> seen(kIters * 2);
+    for (auto& s : seen) s.store(0);
+
+    const uintptr_t lbase = reinterpret_cast<uintptr_t>(local_words.data());
+    const uintptr_t rbase = reinterpret_cast<uintptr_t>(remote_words.data());
+
+    std::thread t_rdma([&]() {
+        for (int i = 0; i < kIters; ++i) {
+            uint64_t old_v = 0;
+            if ((i & 1) == 0) {
+                OpDesc op{};
+                op.op = OpType::kFaa;
+                op.semantics = OpSemantics::kIdempotent;
+                op.region_id = 1;
+                op.remote_offset = 0;
+                op.length = 8;
+                op.local_buf = &local_words[0];
+                op.swap_or_add = 1;
+                CHECK_OK(q_rdma->Execute(op, &old_v), "q_rdma Execute FAA");
+            } else {
+                ibv_sge sge{lbase + 8, 8, 0};
+                ibv_send_wr wr{};
+                wr.wr_id = static_cast<uint64_t>(i + 1);
+                wr.sg_list = &sge;
+                wr.num_sge = 1;
+                wr.opcode = IBV_WR_ATOMIC_FETCH_AND_ADD;
+                wr.send_flags = IBV_SEND_SIGNALED;
+                wr.wr.atomic.remote_addr = rbase;
+                wr.wr.atomic.compare_add = 1;
+                ibv_send_wr* bad = nullptr;
+                CHECK_OK(q_rdma->PostSendChain(&wr, &bad), "q_rdma PostSendChain FAA");
+                ibv_wc wc{};
+                CHECK_OK(q_rdma->PollTillCompletion(&wc), "q_rdma PollTillCompletion FAA");
+                old_v = local_words[1];
+            }
+            CHECK_TRUE(old_v < static_cast<uint64_t>(kIters * 2), "RDMA FAA old_v in range");
+            seen[old_v].fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+
+    std::thread t_tcp([&]() {
+        for (int i = 0; i < kIters; ++i) {
+            uint64_t old_v = 0;
+            CHECK_OK(q_tcp->FetchAndAdd(&old_v, 0, 1, 1), "q_tcp TCP FAA");
+            CHECK_TRUE(old_v < static_cast<uint64_t>(kIters * 2), "TCP FAA old_v in range");
+            seen[old_v].fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+
+    t_rdma.join();
+    t_tcp.join();
+
+    CHECK_TRUE(remote_words[0] == static_cast<uint64_t>(kIters * 2),
+               "Cross-tier FAA final counter == 2 * kIters (zero lost updates)");
+    for (int i = 0; i < kIters * 2; ++i) {
+        CHECK_TRUE(seen[i].load() == 1, "Every FAA ticket [0..2*kIters-1] observed exactly once");
+    }
+
+    // Verify clean return to zero-lock RDMA mode when TCP policy is cleared!
+    CHECK_OK(q_tcp->SetTransportPolicy(TransportPolicy::kAuto), "Restore q_tcp kAuto");
+    if (real_rdma) {
+        CHECK_TRUE(q_tcp->CurrentTier() == TransportTier::kRdmaRc, "q_tcp restored to RDMA_RC");
+    }
+
+    n1->Stop();
+    n2->Stop();
+    std::cout << "[PASS] TestCrossTierAtomicIsolation (real_rdma=" << real_rdma << ")"
+              << std::endl;
+}
+
 // ==================== Dual-Node Hardware Bilateral Failover Tests ====================
 
 RoutingPolicy ParsePolicy(const std::string& name) {
@@ -639,6 +766,7 @@ int main(int argc, char** argv) {
         TestTcpOnlyNodeSymmetricRma();
         TestZqpCompatJsonAndPointerRma();
         TestPostSendChainMicroOpcodes();
+        TestCrossTierAtomicIsolation();
         std::cout << "ALL M2 UNIT TESTS PASSED!" << std::endl;
         return 0;
     }

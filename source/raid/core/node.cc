@@ -147,16 +147,74 @@ Status Node::Create(const NodeConfig& cfg, std::unique_ptr<Node>* out) {
 
 uint64_t Node::RegisterImmRoute(const std::shared_ptr<LogicalQueue>& q,
                                 const std::shared_ptr<LogicalQueue::RcRouteInstance>& inst) {
-    const uint64_t id = next_route_id_.fetch_add(1, std::memory_order_relaxed);
+    if (!q || !inst) {
+        return 0;
+    }
     std::lock_guard<std::mutex> lock(imm_routes_mu_);
-    imm_routes_[id] = {q, inst};
-    return id;
+    for (size_t probe = 0; probe < kImmRouteSlotCap; ++probe) {
+        const size_t idx = (next_imm_slot_hint_ + probe) & (kImmRouteSlotCap - 1);
+        auto& s = imm_route_slots_[idx];
+        if (s.route_id.load(std::memory_order_relaxed) == 0) {
+            next_imm_slot_hint_ = (idx + 1) & (kImmRouteSlotCap - 1);
+            const uint64_t gen = next_imm_gen_++;
+            const uint64_t rid = (gen << 12) | static_cast<uint64_t>(idx);
+            s.owner_q = q.get();
+            s.inbound_log = q->inbound_log_.data();
+            s.inbound_log_cap = static_cast<uint32_t>(q->inbound_log_.size());
+            s.qp = inst->qp;
+            s.fenced = &inst->fenced;
+            s.nic_idx = inst->path.local_nic >= 0 ? static_cast<size_t>(inst->path.local_nic) : 0;
+            s.route_id.store(rid, std::memory_order_release);
+            return rid;
+        }
+    }
+    return 0;
 }
 
 void Node::UnregisterImmRoute(uint64_t route_id) {
     if (route_id == 0) return;
+    const size_t idx = static_cast<size_t>(route_id) & (kImmRouteSlotCap - 1);
+    size_t nic_idx = 0;
+    {
+        std::lock_guard<std::mutex> lock(imm_routes_mu_);
+        if (imm_route_slots_[idx].route_id.load(std::memory_order_relaxed) != route_id) {
+            return;
+        }
+        nic_idx = imm_route_slots_[idx].nic_idx;
+    }
+    std::unique_lock<std::mutex> poll_lk;
+    if (nic_idx < imm_poll_mus_.size() && imm_poll_mus_[nic_idx] != nullptr) {
+        poll_lk = std::unique_lock<std::mutex>(*imm_poll_mus_[nic_idx]);
+    }
     std::lock_guard<std::mutex> lock(imm_routes_mu_);
-    imm_routes_.erase(route_id);
+    auto& s = imm_route_slots_[idx];
+    if (s.route_id.load(std::memory_order_relaxed) == route_id) {
+        s.route_id.store(0, std::memory_order_release);
+        s.owner_q = nullptr;
+        s.inbound_log = nullptr;
+        s.inbound_log_cap = 0;
+        s.qp = nullptr;
+        s.fenced = nullptr;
+    }
+}
+
+void Node::DetachQueueFromImmRoutes(const LogicalQueue* q) {
+    if (q == nullptr) return;
+    std::vector<std::unique_lock<std::mutex>> poll_lks;
+    poll_lks.reserve(imm_poll_mus_.size());
+    for (auto& m : imm_poll_mus_) {
+        if (m != nullptr) {
+            poll_lks.emplace_back(*m);
+        }
+    }
+    std::lock_guard<std::mutex> lock(imm_routes_mu_);
+    for (auto& s : imm_route_slots_) {
+        if (s.owner_q == q) {
+            s.owner_q = nullptr;
+            s.inbound_log = nullptr;
+            s.inbound_log_cap = 0;
+        }
+    }
 }
 
 int Node::DrainImmCqOnce(size_t nic_idx) {
@@ -167,7 +225,8 @@ int Node::DrainImmCqOnce(size_t nic_idx) {
 
     struct RepostItem {
         uint64_t route_id = 0;
-        std::shared_ptr<LogicalQueue::RcRouteInstance> inst;
+        ibv_qp* qp = nullptr;
+        std::atomic<bool>* fenced = nullptr;
         uint32_t count = 0;
     };
 
@@ -178,66 +237,58 @@ int Node::DrainImmCqOnce(size_t nic_idx) {
     std::vector<RepostItem> overflow_reposts;
     int total_drained = 0;
 
-    {
-        std::lock_guard<std::mutex> poll_lk(*imm_poll_mus_[nic_idx]);
-        // Poll at most 64 CQEs per cycle and replenish RQ WRs immediately so sustained multi-Mops
-        // WRITE_WITH_IMM streams never exhaust the 512-entry RQ and trigger RNR NAKs!
-        const int n = ibv_poll_cq(rcq, 64, wcs);
-        if (n > 0) {
-            total_drained = n;
-            std::lock_guard<std::mutex> lock(imm_routes_mu_);
-            for (int i = 0; i < n; ++i) {
-                if (wcs[i].status != IBV_WC_SUCCESS) {
-                    continue;
+    std::lock_guard<std::mutex> poll_lk(*imm_poll_mus_[nic_idx]);
+    // Poll at most 64 CQEs per cycle and replenish RQ WRs immediately under `poll_lk`
+    // using the flat `imm_route_slots_` table (zero hash lookups, zero refcount RMWs).
+    const int n = ibv_poll_cq(rcq, 64, wcs);
+    if (n <= 0) {
+        return 0;
+    }
+    total_drained = n;
+
+    for (int i = 0; i < n; ++i) {
+        if (wcs[i].status != IBV_WC_SUCCESS) {
+            continue;
+        }
+        const uint64_t rid = wcs[i].wr_id;
+        const auto& s = imm_route_slots_[static_cast<size_t>(rid) & (kImmRouteSlotCap - 1)];
+        if (s.route_id.load(std::memory_order_acquire) != rid) {
+            continue;
+        }
+        if ((wcs[i].wc_flags & IBV_WC_WITH_IMM) != 0 && s.inbound_log != nullptr) {
+            const uint32_t imm = ntohl(wcs[i].imm_data);
+            const uint16_t slot = UnpackImmSlot(imm);
+            const uint16_t ts = UnpackImmTimestamp(imm);
+            if (slot < s.inbound_log_cap) {
+                s.inbound_log[slot].time_stamp = ts;
+                __atomic_store_n(&s.inbound_log[slot].finished, static_cast<uint16_t>(1),
+                                 __ATOMIC_RELEASE);
+            }
+        }
+        if (s.qp != nullptr && s.fenced != nullptr &&
+            !s.fenced->load(std::memory_order_relaxed)) {
+            bool merged = false;
+            for (size_t r = 0; r < num_stack_reposts; ++r) {
+                if (stack_reposts[r].route_id == rid) {
+                    ++stack_reposts[r].count;
+                    merged = true;
+                    break;
                 }
-                const uint64_t rid = wcs[i].wr_id;
-                auto it = imm_routes_.find(rid);
-                if (it == imm_routes_.end()) {
-                    continue;
-                }
-                auto q = it->second.queue.lock();
-                if (!q) {
-                    imm_routes_.erase(it);
-                    continue;
-                }
-                // Commit inbound WRITE_WITH_IMM witness as long as `q` is alive — even if
-                // `inst` is currently inside `~RcRouteInstance()` draining final CQEs!
-                if ((wcs[i].wc_flags & IBV_WC_WITH_IMM) != 0) {
-                    const uint32_t imm = ntohl(wcs[i].imm_data);
-                    const uint16_t slot = UnpackImmSlot(imm);
-                    const uint16_t ts = UnpackImmTimestamp(imm);
-                    if (slot < q->inbound_log_.size()) {
-                        q->inbound_log_[slot].time_stamp = ts;
-                        __atomic_store_n(&q->inbound_log_[slot].finished, static_cast<uint16_t>(1),
-                                         __ATOMIC_RELEASE);
+            }
+            if (!merged) {
+                for (auto& rp : overflow_reposts) {
+                    if (rp.route_id == rid) {
+                        ++rp.count;
+                        merged = true;
+                        break;
                     }
                 }
-                auto inst = it->second.inst.lock();
-                if (inst && !inst->fenced.load() && inst->qp != nullptr) {
-                    bool merged = false;
-                    for (size_t r = 0; r < num_stack_reposts; ++r) {
-                        if (stack_reposts[r].route_id == rid) {
-                            ++stack_reposts[r].count;
-                            merged = true;
-                            break;
-                        }
-                    }
-                    if (!merged) {
-                        for (auto& rp : overflow_reposts) {
-                            if (rp.route_id == rid) {
-                                ++rp.count;
-                                merged = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!merged) {
-                        if (num_stack_reposts < 16) {
-                            stack_reposts[num_stack_reposts++] = {rid, std::move(inst), 1};
-                        } else {
-                            overflow_reposts.push_back({rid, std::move(inst), 1});
-                        }
-                    }
+            }
+            if (!merged) {
+                if (num_stack_reposts < 16) {
+                    stack_reposts[num_stack_reposts++] = {rid, s.qp, s.fenced, 1};
+                } else {
+                    overflow_reposts.push_back({rid, s.qp, s.fenced, 1});
                 }
             }
         }
@@ -245,13 +296,15 @@ int Node::DrainImmCqOnce(size_t nic_idx) {
 
     for (size_t r = 0; r < num_stack_reposts; ++r) {
         const auto& rp = stack_reposts[r];
-        if (rp.inst && !rp.inst->fenced.load() && rp.inst->qp != nullptr) {
-            (void)PostImmRecvs(rp.inst->qp, rp.count, rp.route_id);
+        if (rp.qp != nullptr && rp.fenced != nullptr &&
+            !rp.fenced->load(std::memory_order_relaxed)) {
+            (void)PostImmRecvs(rp.qp, rp.count, rp.route_id);
         }
     }
     for (const auto& rp : overflow_reposts) {
-        if (rp.inst && !rp.inst->fenced.load() && rp.inst->qp != nullptr) {
-            (void)PostImmRecvs(rp.inst->qp, rp.count, rp.route_id);
+        if (rp.qp != nullptr && rp.fenced != nullptr &&
+            !rp.fenced->load(std::memory_order_relaxed)) {
+            (void)PostImmRecvs(rp.qp, rp.count, rp.route_id);
         }
     }
     return total_drained;
@@ -634,7 +687,14 @@ void Node::Stop() {
 
     {
         std::lock_guard<std::mutex> lock(imm_routes_mu_);
-        imm_routes_.clear();
+        for (auto& s : imm_route_slots_) {
+            s.route_id.store(0, std::memory_order_relaxed);
+            s.owner_q = nullptr;
+            s.inbound_log = nullptr;
+            s.inbound_log_cap = 0;
+            s.qp = nullptr;
+            s.fenced = nullptr;
+        }
     }
     for (auto*& rcq : shared_imm_rcqs_) {
         if (rcq != nullptr) {
@@ -1450,6 +1510,10 @@ void Node::HandleTcpRmaRequest(const ControlMessage& msg) {
             break;
         }
         case CtrlOpcode::kTcpRmaCas: {
+            std::lock_guard<std::mutex> alk(tcp_atomic_mu_);
+            if (q && q->CurrentTier() == TransportTier::kTcp) {
+                q->HardFenceEpochForRemote(UINT64_MAX);
+            }
             uint64_t old_v = 0;
             st = tcp_regions_->CompareAndSwap(req.region_id, req.remote_offset, req.compare_or_arg,
                                               req.swap_or_add, &old_v, req.queue_id, table_imm);
@@ -1458,6 +1522,10 @@ void Node::HandleTcpRmaRequest(const ControlMessage& msg) {
             break;
         }
         case CtrlOpcode::kTcpRmaFaa: {
+            std::lock_guard<std::mutex> alk(tcp_atomic_mu_);
+            if (q && q->CurrentTier() == TransportTier::kTcp) {
+                q->HardFenceEpochForRemote(UINT64_MAX);
+            }
             uint64_t old_v = 0;
             st = tcp_regions_->FetchAndAdd(req.region_id, req.remote_offset, req.swap_or_add,
                                            &old_v, req.queue_id, table_imm);

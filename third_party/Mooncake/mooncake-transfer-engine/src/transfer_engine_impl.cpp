@@ -32,6 +32,9 @@
 #include "transport/transport.h"
 #include "transport/rdma_twosided/rdma_twosided_transport.h"
 #include "transport/shm_transport/shm_transport.h"
+#ifdef USE_RAID
+#include "transport/raid_transport/raid_transport.h"
+#endif
 #ifdef USE_BAREX
 #include "transport/barex_transport/barex_transport.h"
 #endif
@@ -681,6 +684,13 @@ int TransferEngineImpl::sendNotifyByID(
 
 int TransferEngineImpl::sendNotifyByName(
     std::string remote_agent, TransferMetadata::NotifyDesc notify_msg) {
+#ifdef USE_RAID
+    if (Transport* raid_t = getTransport("raid")) {
+        if (auto* raid_xport = dynamic_cast<RaidTransport*>(raid_t)) {
+            return raid_xport->sendRaidNotify(remote_agent, notify_msg);
+        }
+    }
+#endif
     if (globalConfig().rdma_notify_enabled) {
         Transport* transport = getTransport("rdma_twosided");
         if (!transport) transport = getTransport("rdma");

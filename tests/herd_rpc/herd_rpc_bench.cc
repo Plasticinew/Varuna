@@ -717,24 +717,25 @@ void run_perf(const char *ip, int port, const char *dev, double seconds, int dep
                                      static_cast<uint64_t>(s + 1));
                 inflight++;
             }
+            ibv_wc wc[kBurst]{};
             while (now_ns() < t_end) {
-                ibv_wc wc{};
-                int n = rq->PollSendCompletion(&wc);
-                if (n < 0) die("raid PollSendCompletion");
+                int n = rq->PollSendCompletions(depth, wc);
+                if (n < 0) die("raid PollSendCompletions");
                 if (n == 0) continue;
                 uint64_t now = now_ns();
-                int s = static_cast<int>(wc.wr_id) - 1;
-                lat.push_back(now - posted_ns[s]);
-                ops++;
-                posted_ns[s] = now;
-                post_raid_request_at(rq.get(), h->raid_local_buf, h->remote_base_addr, s, sample,
-                                     static_cast<uint64_t>(s + 1));
+                for (int i = 0; i < n; i++) {
+                    int s = static_cast<int>(wc[i].wr_id) - 1;
+                    lat.push_back(now - posted_ns[s]);
+                    ops++;
+                    posted_ns[s] = now;
+                    post_raid_request_at(rq.get(), h->raid_local_buf, h->remote_base_addr, s,
+                                         sample, static_cast<uint64_t>(s + 1));
+                }
             }
             while (inflight > 0) {
-                ibv_wc wc{};
-                if (rq->PollSendCompletion(&wc) > 0) {
-                    --inflight;
-                }
+                int n = rq->PollSendCompletions(inflight, wc);
+                if (n < 0) die("raid PollSendCompletions drain");
+                inflight -= n;
             }
         }
         double sec = static_cast<double>(now_ns() - t_start) / 1e9;

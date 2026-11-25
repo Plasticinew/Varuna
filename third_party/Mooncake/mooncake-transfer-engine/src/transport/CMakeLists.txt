@@ -44,6 +44,11 @@ endif()
 add_subdirectory(shm_transport)
 target_sources(transport PUBLIC $<TARGET_OBJECTS:shm_transport>)
 
+if(USE_RAID)
+  add_subdirectory(raid_transport)
+  target_sources(transport PUBLIC $<TARGET_OBJECTS:raid_mooncake_transport>)
+endif()
+
 if(USE_ASCEND_DIRECT)
   add_subdirectory(ascend_transport)
 elseif(USE_ASCEND)

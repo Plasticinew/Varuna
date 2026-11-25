@@ -132,10 +132,10 @@ struct LogicalQueue::AsyncChainState {
         ibv_send_wr log_wr{};
         ibv_sge log_sge{};
         CompletionLogSlot log_slot{};
-        uint8_t inline_payload[kInlinePayloadCap];
+        uint8_t* inline_ptr = nullptr;
 
         const void* SavedWritePayload() const {
-            return has_saved_payload ? static_cast<const void*>(inline_payload) : local_addr;
+            return has_saved_payload ? static_cast<const void*>(inline_ptr) : local_addr;
         }
     };
 
@@ -152,6 +152,7 @@ struct LogicalQueue::AsyncChainState {
     std::mutex mu;
     std::array<WrSlot, kSlotCap> slots{};
     std::array<Span, kSpanCap> spans{};
+    std::unique_ptr<uint8_t[]> inline_bufs;
 
     uint64_t head_seq = 0;
     uint64_t tail_seq = 0;
@@ -167,7 +168,39 @@ struct LogicalQueue::AsyncChainState {
     uint64_t posted_epoch = 0;
     uint64_t last_failover_count = 0;
 
-    std::deque<uint64_t> ready_user_wr_ids;
+    // Flat inline ring buffer for ready user WR IDs (zero heap/deque chunk overhead on hot path).
+    static constexpr size_t kReadyCap = 4096;  // power of 2
+    std::array<uint64_t, kReadyCap> ready_ring{};
+    size_t ready_head = 0;
+    size_t ready_tail = 0;
+
+    bool ReadyEmpty() const { return ready_head == ready_tail; }
+    void PushReady(uint64_t uid) {
+        ready_ring[ready_tail & (kReadyCap - 1)] = uid;
+        ++ready_tail;
+    }
+    uint64_t PopReadyFront() {
+        const uint64_t uid = ready_ring[ready_head & (kReadyCap - 1)];
+        ++ready_head;
+        return uid;
+    }
+    void PopReadyBackIf(uint64_t uid) {
+        if (ready_tail > ready_head &&
+            ready_ring[(ready_tail - 1) & (kReadyCap - 1)] == uid) {
+            --ready_tail;
+        }
+    }
+    void EraseReady(uint64_t uid) {
+        size_t w = ready_head;
+        for (size_t r = ready_head; r < ready_tail; ++r) {
+            const uint64_t v = ready_ring[r & (kReadyCap - 1)];
+            if (v != uid) {
+                ready_ring[w & (kReadyCap - 1)] = v;
+                ++w;
+            }
+        }
+        ready_tail = w;
+    }
 
     // Per-queue lock-free MR caches (avoids touching Node::mr_mu_ / PeerSession::mu on fast path).
     bool has_local_cache = false;
@@ -216,7 +249,7 @@ struct LogicalQueue::AsyncChainState {
             rc_inflight_wrs = 0;
         }
         if (queue_for_user && sp.deliver_to_user) {
-            ready_user_wr_ids.push_back(sp.user_wr_id);
+            PushReady(sp.user_wr_id);
         }
     }
 };
@@ -265,6 +298,10 @@ Status LogicalQueue::InitializeLocalLog() {
 void LogicalQueue::Shutdown() {
     if (closed_.exchange(true)) {
         return;
+    }
+
+    if (node_ != nullptr) {
+        node_->DetachQueueFromImmRoutes(this);
     }
 
     if (chain_state_) {
@@ -382,6 +419,14 @@ Status LogicalQueue::SetTransportPolicy(TransportPolicy policy) {
     gate_cv_.notify_all();
 
     TransportTier after = CurrentTier();
+    if (peer_) {
+        if (after == TransportTier::kTcp) {
+            peer_->tcp_mode_active.store(true, std::memory_order_seq_cst);
+        } else if (peer_->tcp_mode_active.load(std::memory_order_acquire)) {
+            std::unique_lock<std::shared_mutex> tlk(peer_->tier_atomic_mu);
+            peer_->RefreshTcpModeFlag();
+        }
+    }
     if (before != after && before != TransportTier::kNone) {
         const uint64_t new_ep = path_epoch_.fetch_add(1) + 1;
         FailoverEvent ev{};
@@ -569,6 +614,15 @@ void LogicalQueue::InstallActiveRoute(std::shared_ptr<RcRouteInstance> new_route
         }
     }
     gate_cv_.notify_all();
+
+    if (peer_) {
+        if (new_tier == TransportTier::kTcp || policy_.load() == TransportPolicy::kForceTcp) {
+            peer_->tcp_mode_active.store(true, std::memory_order_seq_cst);
+        } else if (peer_->tcp_mode_active.load(std::memory_order_acquire)) {
+            std::unique_lock<std::shared_mutex> tlk(peer_->tier_atomic_mu);
+            peer_->RefreshTcpModeFlag();
+        }
+    }
 
     if (retired_rc) {
         if (!is_rebalance) {
@@ -851,6 +905,10 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
     }
 
     if (op.op == OpType::kCas) {
+        std::shared_lock<std::shared_mutex> tier_lk;
+        if (peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire)) {
+            tier_lk = std::shared_lock<std::shared_mutex>(peer_->tier_atomic_mu);
+        }
         const bool use_two_phase = track_log && (cas_uid != 0) && !blind_retransmit_.load();
         std::lock_guard<std::mutex> blk(bounce_mu_);
         uint8_t* meta_base = bounce_buf_ + max_payload_bounce;
@@ -940,6 +998,10 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
                 return Status::NotSupported("ExactlyOnce FAA requires TcpBond when kForceRdma set");
             }
             return ExecuteTcpRmaOnce(op, PackImmTag(ts, slot), atomic_old_out);
+        }
+        std::shared_lock<std::shared_mutex> tier_lk;
+        if (peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire)) {
+            tier_lk = std::shared_lock<std::shared_mutex>(peer_->tier_atomic_mu);
         }
         std::lock_guard<std::mutex> blk(bounce_mu_);
         auto* atom_res = reinterpret_cast<uint64_t*>(bounce_buf_ + max_payload_bounce);
@@ -1070,6 +1132,10 @@ Status LogicalQueue::ExecuteDcOnce(PathId path,
     }
 
     if (op.op == OpType::kCas) {
+        std::shared_lock<std::shared_mutex> tier_lk;
+        if (peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire)) {
+            tier_lk = std::shared_lock<std::shared_mutex>(peer_->tier_atomic_mu);
+        }
         const bool use_two_phase = track_log && (cas_uid != 0) && !blind_retransmit_.load();
         uint64_t log_base_addr = 0;
         uint32_t log_rkey = 0;
@@ -1141,6 +1207,15 @@ Status LogicalQueue::ExecuteTcpRmaOnce(const OpDesc& op,
                                        uint64_t* atomic_old_out) {
     if (!node_->config_.enable_tcp_fallback) {
         return Status::NotSupported("TCP fallback is disabled");
+    }
+
+    // Cross-tier atomic isolation (`IBV_ATOMIC_HCA` vs CPU `LOCK CMPXCHG`/`XADD`):
+    // Exclusively serialize TCP CAS/FAA against any sibling RDMA CAS/FAA on this PeerSession!
+    std::unique_lock<std::shared_mutex> tier_lk;
+    if ((op.op == OpType::kCas || op.op == OpType::kFaa) && peer_) {
+        peer_->tcp_mode_active.store(true, std::memory_order_seq_cst);
+        tier_lk = std::unique_lock<std::shared_mutex>(peer_->tier_atomic_mu);
+        peer_->WaitSiblingRcQuiescent(queue_id_);
     }
 
     CtrlOpcode opcode = CtrlOpcode::kTcpRmaRead;
@@ -1792,6 +1867,12 @@ LogicalQueue::AsyncChainState* LogicalQueue::EnsureAsyncChainState() {
         std::lock_guard<std::mutex> lock(route_mu_);
         if (!chain_state_) {
             auto st = std::make_unique<AsyncChainState>();
+            st->inline_bufs = std::make_unique<uint8_t[]>(
+                AsyncChainState::kSlotCap * AsyncChainState::kInlinePayloadCap);
+            for (size_t i = 0; i < AsyncChainState::kSlotCap; ++i) {
+                st->slots[i].inline_ptr =
+                    &st->inline_bufs[i * AsyncChainState::kInlinePayloadCap];
+            }
             st->last_failover_count = stat_failovers_.load(std::memory_order_relaxed);
             chain_state_ = std::move(st);
         }
@@ -2221,7 +2302,7 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
         if (sp.span_seq == sp_id && !sp.completed) {
             sp.completed = true;
             if (sp.deliver_to_user) {
-                st->ready_user_wr_ids.push_back(sp.user_wr_id);
+                st->PushReady(sp.user_wr_id);
             }
         }
     }
@@ -2254,7 +2335,10 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
     AsyncChainState* st = EnsureAsyncChainState();
     std::lock_guard<std::mutex> clk(st->mu);
 
-    // Count chain depth first; detect any 2-phase CAS (`RAID_SLOW_PATH=1` or non-unique `cmp == swap`).
+    // Count chain depth first; detect any 2-phase CAS (`RAID_SLOW_PATH=1` or non-unique `cmp == swap`)
+    // or cross-tier atomic serialization (`peer_->tcp_mode_active`).
+    const bool tcp_atomic_guard =
+        peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire);
     size_t chain_len = 0;
     size_t sync_prefix_len = 0;
     for (ibv_send_wr* p = wr_chain; p != nullptr; p = p->next) {
@@ -2264,7 +2348,10 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
         }
         ++chain_len;
         if (p->opcode == IBV_WR_ATOMIC_CMP_AND_SWP &&
-            (SlowTwoPhaseCasForced() || p->wr.atomic.compare_add == p->wr.atomic.swap)) {
+            (SlowTwoPhaseCasForced() || p->wr.atomic.compare_add == p->wr.atomic.swap ||
+             tcp_atomic_guard)) {
+            sync_prefix_len = chain_len;
+        } else if (tcp_atomic_guard && p->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD) {
             sync_prefix_len = chain_len;
         }
         if (chain_len > 128) {
@@ -2349,17 +2436,27 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
         }
     }
 
-    // 2. Snapshot current active route.
+    // 2. Snapshot current active route (lock-free fast reuse when `st->posted_rc` is unchanged!).
     const TransportPolicy pol = policy_.load(std::memory_order_acquire);
     TransportTier tier = TransportTier::kNone;
     PathId path{};
-    std::shared_ptr<RcRouteInstance> rc;
-    uint64_t ep = 0;
-    {
+    RcRouteInstance* rc = nullptr;
+    std::shared_ptr<RcRouteInstance> rc_hold;
+    uint64_t ep = path_epoch_.load(std::memory_order_acquire);
+
+    if (pol != TransportPolicy::kForceTcp && st->posted_rc &&
+        ep == st->posted_epoch &&
+        active_tier_.load(std::memory_order_acquire) == TransportTier::kRdmaRc &&
+        !st->posted_rc->fenced.load(std::memory_order_acquire)) {
+        tier = TransportTier::kRdmaRc;
+        path = st->posted_rc->path;
+        rc = st->posted_rc.get();
+    } else {
         std::lock_guard<std::mutex> rlk(route_mu_);
         tier = (pol == TransportPolicy::kForceTcp) ? TransportTier::kTcp : active_tier_.load();
         path = active_path_;
-        rc = active_rc_;
+        rc_hold = active_rc_;
+        rc = rc_hold.get();
         ep = path_epoch_.load(std::memory_order_relaxed);
     }
 
@@ -2420,15 +2517,16 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             std::lock_guard<std::mutex> rlk(route_mu_);
             tier = (pol == TransportPolicy::kForceTcp) ? TransportTier::kTcp : active_tier_.load();
             path = active_path_;
-            rc = active_rc_;
+            rc_hold = active_rc_;
+            rc = rc_hold.get();
             ep = path_epoch_.load(std::memory_order_relaxed);
         }
     }
 
     // 3. FAST PATH: Steady-State Zero-Allocation Chained Doorbell on `RDMA_RC`!
-    if (sync_prefix_len == 0 && tier == TransportTier::kRdmaRc && rc &&
+    if (sync_prefix_len == 0 && tier == TransportTier::kRdmaRc && rc != nullptr &&
         !rc->fenced.load(std::memory_order_acquire)) {
-        if (st->posted_rc != rc) {
+        if (st->posted_rc.get() != rc) {
             if (st->posted_rc) {
                 if (st->holding_sq_inflight) {
                     st->posted_rc->sq_inflight.fetch_sub(1, std::memory_order_seq_cst);
@@ -2436,7 +2534,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                 }
                 node_->RetireRcRouteAsync(std::move(st->posted_rc));
             }
-            st->posted_rc = rc;
+            st->posted_rc = rc_hold;
             st->posted_epoch = ep;
             st->posted_rc_rtr_verified = false;
         }
@@ -2501,10 +2599,12 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             ws.hw_sge.length = ws.length;
             ws.hw_sge.lkey = lkey;
 
-            std::memset(&ws.hw_wr, 0, sizeof(ws.hw_wr));
+            ws.hw_wr.wr_id = 0;
+            ws.hw_wr.next = nullptr;
             ws.hw_wr.sg_list = &ws.hw_sge;
             ws.hw_wr.num_sge = 1;
-            ws.hw_wr.next = nullptr;
+            ws.hw_wr.send_flags = 0;
+            ws.hw_wr.imm_data = 0;
 
             ibv_send_wr* slot_tail = &ws.hw_wr;
 
@@ -2514,11 +2614,15 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                 ws.hw_wr.wr.rdma.rkey = rkey;
             } else if (p->opcode == IBV_WR_RDMA_WRITE ||
                        p->opcode == IBV_WR_RDMA_WRITE_WITH_IMM) {
-                // Inline-backup small writes (<=1 KiB) against immediate caller buffer reuse;
-                // larger registered DMA buffers stay 100% zero-copy!
-                if (ws.length > 0 && ws.length <= AsyncChainState::kInlinePayloadCap &&
+                // Backup small inline or unsignaled fire-and-forget writes (<=1 KiB) against
+                // immediate caller buffer reuse; signaled registered DMA buffers stay zero-copy!
+                const bool caller_may_reuse =
+                    ((p->send_flags & IBV_SEND_INLINE) != 0) ||
+                    ((p->send_flags & IBV_SEND_SIGNALED) == 0);
+                if (caller_may_reuse && ws.length > 0 &&
+                    ws.length <= AsyncChainState::kInlinePayloadCap &&
                     ws.local_addr != nullptr) {
-                    std::memcpy(ws.inline_payload, ws.local_addr, ws.length);
+                    std::memcpy(ws.inline_ptr, ws.local_addr, ws.length);
                     ws.has_saved_payload = true;
                 }
                 ws.hw_wr.opcode = IBV_WR_RDMA_WRITE_WITH_IMM;
@@ -2737,32 +2841,37 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
     sp.deliver_to_user = (user_wr_id != 0 && user_wr_id != AsyncChainState::kAppMagicWrId);
     sp.completed = true;
     if (sp.deliver_to_user) {
-        st->ready_user_wr_ids.push_back(user_wr_id);
+        st->PushReady(user_wr_id);
     }
     return Status::Ok();
 }
 
 int LogicalQueue::PollSendCompletion(ibv_wc* wc_out) {
-    if (wc_out == nullptr || !chain_state_) {
+    return PollSendCompletions(1, wc_out);
+}
+
+int LogicalQueue::PollSendCompletions(int max_entries, ibv_wc* wc_out) {
+    if (wc_out == nullptr || max_entries <= 0 || !chain_state_) {
         return 0;
     }
     AsyncChainState* st = chain_state_.get();
     std::lock_guard<std::mutex> clk(st->mu);
 
-    auto pop_ready = [&]() -> bool {
-        if (st->ready_user_wr_ids.empty()) {
-            return false;
+    auto pop_batch = [&]() -> int {
+        int out_n = 0;
+        while (out_n < max_entries && !st->ReadyEmpty()) {
+            const uint64_t uid = st->PopReadyFront();
+            wc_out[out_n].wr_id = uid;
+            wc_out[out_n].status = IBV_WC_SUCCESS;
+            wc_out[out_n].opcode = IBV_WC_RDMA_WRITE;
+            wc_out[out_n].wc_flags = 0;
+            ++out_n;
         }
-        const uint64_t uid = st->ready_user_wr_ids.front();
-        st->ready_user_wr_ids.pop_front();
-        std::memset(wc_out, 0, sizeof(*wc_out));
-        wc_out->wr_id = uid;
-        wc_out->status = IBV_WC_SUCCESS;
-        return true;
+        return out_n;
     };
 
-    if (pop_ready()) {
-        return 1;
+    if (!st->ReadyEmpty()) {
+        return pop_batch();
     }
 
     if (!st->posted_rc) {
@@ -2774,15 +2883,16 @@ int LogicalQueue::PollSendCompletion(ibv_wc* wc_out) {
         if (!rst.ok()) {
             return -1;
         }
-        return pop_ready() ? 1 : 0;
+        return pop_batch();
     }
 
     while (st->posted_rc && st->rc_inflight_spans > 0) {
-        ibv_wc raw_wcs[16];
+        ibv_wc raw_wcs[32];
+        const int poll_cap = std::min<int>(32, std::max<int>(16, max_entries));
         int n = 0;
         {
             std::lock_guard<std::mutex> sq_lk(st->posted_rc->sq_mu);
-            n = ibv_poll_cq(st->posted_rc->scq, 16, raw_wcs);
+            n = ibv_poll_cq(st->posted_rc->scq, poll_cap, raw_wcs);
         }
         if (n == 0) {
             return 0;
@@ -2792,7 +2902,7 @@ int LogicalQueue::PollSendCompletion(ibv_wc* wc_out) {
             if (!rst.ok()) {
                 return -1;
             }
-            return pop_ready() ? 1 : 0;
+            return pop_batch();
         }
 
         int err_status = 0;
@@ -2810,7 +2920,7 @@ int LogicalQueue::PollSendCompletion(ibv_wc* wc_out) {
             if (!rst.ok()) {
                 return -1;
             }
-            return pop_ready() ? 1 : 0;
+            return pop_batch();
         }
 
         if (st->rc_inflight_spans == 0 && st->posted_rc && st->holding_sq_inflight) {
@@ -2822,8 +2932,9 @@ int LogicalQueue::PollSendCompletion(ibv_wc* wc_out) {
             }
         }
 
-        if (pop_ready()) {
-            return 1;
+        const int ready_n = pop_batch();
+        if (ready_n > 0) {
+            return ready_n;
         }
         // Internal / unsignaled piggyback spans completed; continue polling in case a user span is
         // right behind them!
@@ -2850,15 +2961,14 @@ Status LogicalQueue::PollTillCompletion(ibv_wc* wc_out) {
     const auto& tsp = st->spans[target_span & (AsyncChainState::kSpanCap - 1)];
     if (tsp.span_seq != target_span || tsp.completed) {
         // Already completed synchronously (e.g. on RDMA_DC / TCP fallback)! Remove its trailing
-        // entry from `ready_user_wr_ids` because synchronous callers don't call PollSendCompletion.
-        if (tsp.span_seq == target_span && tsp.deliver_to_user && !st->ready_user_wr_ids.empty() &&
-            st->ready_user_wr_ids.back() == tsp.user_wr_id) {
-            st->ready_user_wr_ids.pop_back();
+        // entry from `ready_ring` because synchronous callers don't call PollSendCompletion.
+        if (tsp.span_seq == target_span && tsp.deliver_to_user) {
+            st->PopReadyBackIf(tsp.user_wr_id);
         }
         if (wc_out != nullptr) {
-            std::memset(wc_out, 0, sizeof(*wc_out));
             wc_out->wr_id = tsp.user_wr_id;
             wc_out->status = IBV_WC_SUCCESS;
+            wc_out->wc_flags = 0;
         }
         return Status::Ok();
     }
@@ -2881,9 +2991,8 @@ Status LogicalQueue::PollTillCompletion(ibv_wc* wc_out) {
             if (!rst.ok()) {
                 return rst;
             }
-            if (tsp.deliver_to_user && !st->ready_user_wr_ids.empty() &&
-                st->ready_user_wr_ids.back() == tsp.user_wr_id) {
-                st->ready_user_wr_ids.pop_back();
+            if (tsp.deliver_to_user) {
+                st->PopReadyBackIf(tsp.user_wr_id);
             }
             break;
         }
@@ -2902,9 +3011,8 @@ Status LogicalQueue::PollTillCompletion(ibv_wc* wc_out) {
             if (!rst.ok()) {
                 return rst;
             }
-            if (tsp.deliver_to_user && !st->ready_user_wr_ids.empty() &&
-                st->ready_user_wr_ids.back() == tsp.user_wr_id) {
-                st->ready_user_wr_ids.pop_back();
+            if (tsp.deliver_to_user) {
+                st->PopReadyBackIf(tsp.user_wr_id);
             }
             break;
         }
@@ -2920,9 +3028,9 @@ Status LogicalQueue::PollTillCompletion(ibv_wc* wc_out) {
     }
 
     if (wc_out != nullptr) {
-        std::memset(wc_out, 0, sizeof(*wc_out));
         wc_out->wr_id = tsp.user_wr_id;
         wc_out->status = IBV_WC_SUCCESS;
+        wc_out->wc_flags = 0;
     }
     return Status::Ok();
 }
@@ -2933,9 +3041,7 @@ void LogicalQueue::DiscardRecoveredCompletion(uint64_t wr_id) {
     }
     AsyncChainState* st = chain_state_.get();
     std::lock_guard<std::mutex> clk(st->mu);
-    st->ready_user_wr_ids.erase(
-        std::remove(st->ready_user_wr_ids.begin(), st->ready_user_wr_ids.end(), wr_id),
-        st->ready_user_wr_ids.end());
+    st->EraseReady(wr_id);
 }
 
 void LogicalQueue::InjectRcErrorForTest() {

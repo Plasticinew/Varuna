@@ -1,7 +1,10 @@
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -48,6 +51,55 @@ public:
     std::atomic<uint64_t> probes_sent{0};
     std::atomic<uint64_t> probes_succeeded{0};
     std::atomic<uint64_t> probes_failed{0};
+
+    // Cross-tier atomic isolation barrier (`IBV_ATOMIC_HCA` vs host CPU `LOCK CMPXCHG`/`XADD`):
+    // Fast path (`tcp_mode_active == false`) incurs zero locking on pure RDMA workloads.
+    // Whenever any queue on this PeerSession enters TransportTier::kTcp or kForceTcp,
+    // `tcp_mode_active` becomes true: RDMA CAS/FAA acquire shared ownership until CQE (PCIe
+    // DRAM commit) while TCP CAS/FAA acquire exclusive ownership and drain prior async RC WRs!
+    mutable std::shared_mutex tier_atomic_mu;
+    std::atomic<bool> tcp_mode_active{false};
+
+    void RefreshTcpModeFlag() {
+        bool any_tcp = false;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            for (const auto& kv : queues) {
+                if (kv.second && kv.second->CurrentTier() == TransportTier::kTcp) {
+                    any_tcp = true;
+                    break;
+                }
+            }
+        }
+        tcp_mode_active.store(any_tcp, std::memory_order_seq_cst);
+    }
+
+    void WaitSiblingRcQuiescent(QueueId skip_qid) {
+        std::vector<std::shared_ptr<LogicalQueue>> qs;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            qs.reserve(queues.size());
+            for (const auto& kv : queues) {
+                if (kv.first != skip_qid && kv.second) {
+                    qs.push_back(kv.second);
+                }
+            }
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+        for (const auto& q : qs) {
+            std::shared_ptr<LogicalQueue::RcRouteInstance> rc;
+            {
+                std::lock_guard<std::mutex> rlk(q->route_mu_);
+                rc = q->active_rc_;
+            }
+            if (!rc) continue;
+            while (!rc->fenced.load(std::memory_order_acquire) &&
+                   rc->sq_inflight.load(std::memory_order_acquire) > 0 &&
+                   std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::yield();
+            }
+        }
+    }
 
     void UpdateRemoteTopologyLocked(const std::vector<NicDesc>& nics,
                                     const std::vector<MrDesc>& mrs) {

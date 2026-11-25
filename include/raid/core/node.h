@@ -143,6 +143,10 @@ public:
     // 0 if none ready yet, or < 0 on unrecoverable error.
     int PollSendCompletion(ibv_wc* wc_out);
 
+    // Batched non-blocking send CQ poll: writes up to `max_entries` completions into `wc_out`
+    // and returns the count (0..max_entries), or < 0 on unrecoverable error.
+    int PollSendCompletions(int max_entries, ibv_wc* wc_out);
+
     // Blocking wait until the most recently posted chain on this queue completes (with failover).
     Status PollTillCompletion(ibv_wc* wc_out = nullptr);
 
@@ -404,9 +408,16 @@ private:
         std::vector<uint32_t> rkeys;
     };
 
-    struct ImmRouteEntry {
-        std::weak_ptr<LogicalQueue> queue;
-        std::weak_ptr<LogicalQueue::RcRouteInstance> inst;
+    static constexpr size_t kImmRouteSlotCap = 4096;  // power of 2
+
+    struct ImmRouteSlot {
+        std::atomic<uint64_t> route_id{0};
+        const LogicalQueue* owner_q = nullptr;
+        CompletionLogSlot* inbound_log = nullptr;
+        uint32_t inbound_log_cap = 0;
+        ibv_qp* qp = nullptr;
+        std::atomic<bool>* fenced = nullptr;
+        size_t nic_idx = 0;
     };
 
     explicit Node(NodeConfig cfg);
@@ -414,6 +425,7 @@ private:
     uint64_t RegisterImmRoute(const std::shared_ptr<LogicalQueue>& q,
                               const std::shared_ptr<LogicalQueue::RcRouteInstance>& inst);
     void UnregisterImmRoute(uint64_t route_id);
+    void DetachQueueFromImmRoutes(const LogicalQueue* q);
     int DrainImmCqOnce(size_t nic_idx);
     void DrainAllImmCqs();
     void ImmCqWorkerLoop(size_t nic_idx);
@@ -480,12 +492,18 @@ private:
     std::shared_ptr<DcBridgePlugin> dc_plugin_;
 
     // Per-NIC shared inbound IMM receive CQ + 1 worker thread per NIC.
+    // Flat pre-allocated `imm_route_slots_` enables lock-free O(1) CQE demux in `DrainImmCqOnce`
+    // without mutexes, hash lookups, or `weak_ptr::lock()` atomic refcount RMWs on the hot path.
     std::vector<ibv_cq*> shared_imm_rcqs_;
     std::vector<std::unique_ptr<std::mutex>> imm_poll_mus_;
     std::vector<std::thread> imm_workers_;
-    std::atomic<uint64_t> next_route_id_{1};
     mutable std::mutex imm_routes_mu_;
-    std::unordered_map<uint64_t, ImmRouteEntry> imm_routes_;
+    uint64_t next_imm_gen_ = 1;
+    size_t next_imm_slot_hint_ = 1;
+    std::array<ImmRouteSlot, kImmRouteSlotCap> imm_route_slots_{};
+
+    // Serializes responder-side CPU atomics (`kTcpRmaCas` / `kTcpRmaFaa`).
+    std::mutex tcp_atomic_mu_;
 
     mutable std::mutex mr_mu_;
     uint32_t next_region_id_ = 1;

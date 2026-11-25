@@ -2,72 +2,31 @@
 VNum: 4
 --------------
 [33m[meta_manager.cc:38] All hash table meta received
-[0mDCT mlx5_2 gid_index=3 gid=0000000000000000:01010a0affff0000 dct_num=7492
-DCT mlx5_3 gid_index=3 gid=0000000000000000:02010a0affff0000 dct_num=6718
-[33m[meta_manager.cc:106] All remote mr meta received!
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
 [0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
 [0m[33m[gen_output.cc:212] Running on isolation level: 1
 [0m[33m[gen_output.cc:213] Executing...
-[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=13931
-  target[0] ip=10.10.1.3 port=1145 dct=4820 lid=0 ah=0x7f30c0157440
-  target[1] ip=10.10.1.4 port=1146 dct=6714 lid=0 ah=0x7f30c0157550
-DCQP bind dci=0
-QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=5746
-  target[0] ip=10.10.1.3 port=1145 dct=4820 lid=0 ah=0x7f30b8157200
-  target[1] ip=10.10.1.4 port=1146 dct=6714 lid=0 ah=0x7f30b8157310
-DCQP bind dci=1
-QP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=5060
-  target[0] ip=10.10.1.3 port=1145 dct=4820 lid=0 ah=0x7f30c02acc20
-  target[1] ip=10.10.1.4 port=1146 dct=6714 lid=0 ah=0x7f30c02acd30
-[33m[QP.hpp:42] RCQP created! local_addr: 139847454838800, remote_addr: 140063800578064, remote_rkey: 47616
-[0mQP connect nic=0 dst=10.10.1.3:1145 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=5018
-  target[0] ip=10.10.1.3 port=1145 dct=4820 lid=0 ah=0x7f30b846fdf0
-  target[1] ip=10.10.1.4 port=1146 dct=6714 lid=0 ah=0x7f30b846ff00
-[33m[QP.hpp:42] RCQP created! local_addr: 139847454838800, remote_addr: 140063800578064, remote_rkey: 47616
-VARUNA_SLOW_PATH force two-phase CAS
-zQP_post_send_async slow path device=0 unique_cas=0 opcode=4
-zQP_post_send_async slow path device=0 unique_cas=0 opcode=4
-zQP_post_send_async slow path device=0 unique_cas=0 opcode=4
-zQP_post_send_async slow path device=0 unique_cas=0 opcode=4
-[0mStart switch on device 0 at time 1795509164500886111
-EVENT t_ns=1795509164500923441 wall_ns=1795509164500923401 name=switch_start device=0
-Failover using DCQP on nic=1 (RC rebuild in background)
-EVENT t_ns=1795509164500930183 wall_ns=1795509164500930153 name=dcqp_active device=1
-EVENT t_ns=1795509164500931937 wall_ns=1795509164500931907 name=rc_connect_begin device=1
-Start switch on device 0 at time 1795509164500967313
-EVENT t_ns=1795509164500977212 wall_ns=1795509164500977182 name=switch_start device=0
-Failover using DCQP on nic=1 (RC rebuild in background)
-EVENT t_ns=1795509164500981320 wall_ns=1795509164500981289 name=dcqp_active device=1
-EVENT t_ns=1795509164500983924 wall_ns=1795509164500983894 name=rc_connect_begin device=1
-Switched to device 1 requestor_ready=0 dcqp=1
-recovery_transport=DCQP device=1 rc_ready=0
-Switched to device 1 requestor_ready=0 dcqp=1
-recovery_transport=DCQP device=1 rc_ready=0
-DCQP read ok device=1 at 1795509164501142482 lkey=1015935 rkey=895657 len=16384
-RECOVERY_STAT mode=SELECTIVE correct=35 incorrect=0 reads=479 drained=0 wall_ns=1795509164506058487 fail=0
-Finish recovery device=1 mode=SELECTIVE inflight=514 rexmit=479 skip=35 cas=4 wake=481 rc=0 drained=0 logged=31 at 1795509164506065200
-DCQP write path=pipeline device=1 dci=0
-RECOVERY_STAT mode=SELECTIVE correct=531 incorrect=0 reads=375 drained=0 wall_ns=1795509164507280413 fail=0
-Finish recovery device=1 mode=SELECTIVE inflight=906 rexmit=375 skip=531 cas=110 wake=480 rc=0 drained=0 logged=421 at 1795509164507287275
-DCQP write path=pipeline device=1 dci=1
-QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=14578
-  target[0] ip=10.10.1.3 port=1145 dct=4820 lid=0 ah=0x7f30b846fdf0
-  target[1] ip=10.10.1.4 port=1146 dct=6714 lid=0 ah=0x7f30b846ff00
-EVENT t_ns=1795509167472455335 wall_ns=1795509167472455295 name=rc_ready device=1
-Switched back to RCQP on nic=1 at time 1795509167472457920
-QP connect nic=1 dst=10.10.1.4:1146 private_data_len=196 pdata=160 nic_num=2 reused_route=0 connect_us=6102
-  target[0] ip=10.10.1.3 port=1145 dct=4820 lid=0 ah=0x7f30c02acc20
-  target[1] ip=10.10.1.4 port=1146 dct=6714 lid=0 ah=0x7f30c02acd30
-EVENT t_ns=1795509167479738225 wall_ns=1795509167479738195 name=rc_ready device=1
-Switched back to RCQP on nic=1 at time 1795509167479742574
-TPCC_CHECK begin snap=29298
-TPCC_CHECK_NOTE w=1 d=2 o=558 kind=ol_extra ol_cnt=11 extra_i_id=1334
-TPCC_CHECK_NOTE w=1 d=9 o=825 kind=ol_extra ol_cnt=6 extra_i_id=4247
-TPCC_CHECK_NOTE w=1 d=9 o=893 kind=ol_extra ol_cnt=8 extra_i_id=6103
-TPCC_CHECK_YTD w=1 w_ytd=45860244.00 sum_d_ytd=45801777.50 delta=58466.50 dist_fail=0
+RAID_SLOW_PATH force two-phase CAS
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140154622697488 remote_addr=140124520095760 remote_rkey=155136
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140154622697488 remote_addr=140124520095760 remote_rkey=155136
+[0mEVENT t_ns=417151041857176 wall_ns=1795591474319094812 name=switch_start device=0
+EVENT t_ns=417151041872124 wall_ns=1795591474319109820 name=dcqp_active device=1
+EVENT t_ns=417151042337459 wall_ns=1795591474319575145 name=switch_start device=0
+EVENT t_ns=417151042343009 wall_ns=1795591474319580705 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795591474320138073 fail=0
+RECOVERY_STAT mode=SELECTIVE correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795591474320286572 fail=0
+EVENT t_ns=417151061842054 wall_ns=1795591474339079750 name=rc_ready device=1
+EVENT t_ns=417151062190549 wall_ns=1795591474339428245 name=rc_ready device=1
+TPCC_CHECK begin snap=29075
+TPCC_CHECK_NOTE w=1 d=3 o=433 kind=ol_extra ol_cnt=6 extra_i_id=6099
+TPCC_CHECK_FAIL w=1 d=6 o=514 kind=ol_missing 
+TPCC_CHECK_NOTE w=1 d=9 o=421 kind=ol_extra ol_cnt=6 extra_i_id=5319
+TPCC_CHECK_NOTE w=1 d=10 o=681 kind=ol_extra ol_cnt=5 extra_i_id=6102
+TPCC_CHECK_YTD w=1 w_ytd=45743640.00 sum_d_ytd=45746506.50 delta=-2866.50 dist_fail=0
+TPCC_CHECK_FAIL w=1 d=0 o=0 kind=ytd w_ytd=45743640.00 sum_d_ytd=45746506.50 delta=-2866.50
 TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
-TPCC_CHECK pass=1 districts=20 orders=12624 order_missing=0 order_ahead=0 order_bad=0 ol_bad=3 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=58466.50
+TPCC_CHECK pass=0 districts=20 orders=12518 order_missing=0 order_ahead=0 order_bad=0 ol_bad=4 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=1 bad_next=0 read_fail=0 first=1:6:514 max_ytd_delta=2866.50
 [33m[gen_output.cc:359] DONE
 [0m[33m[gen_output.cc:372] Generate results...
-[0mMotor 2.44283 2.27794 231.696 8936.5 59.2365 663.17
-TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-24@1:32:50.txt
+[0mMotor 3.43709 3.15925 299.042 6101.79 84.1485 732.522
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@0:24:40.txt
