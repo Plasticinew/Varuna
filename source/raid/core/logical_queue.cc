@@ -36,6 +36,18 @@ bool SlowTwoPhaseCasForced() {
     return cached != 0;
 }
 
+bool CasFaaForced() {
+    static int cached = -1;
+    if (cached < 0) {
+        cached = EnvFlagEnabled("RAID_FAA_CAS") ? 1 : 0;
+        if (cached != 0) {
+            std::fprintf(stderr, "RAID_FAA_CAS force CAS-based Exactly-Once FAA\n");
+            std::fflush(stderr);
+        }
+    }
+    return cached != 0;
+}
+
 uint64_t SteadyNs() {
     return static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -72,14 +84,6 @@ bool WcIsPathError(ibv_wc_status st) {
     return st == IBV_WC_RETRY_EXC_ERR || st == IBV_WC_RNR_RETRY_EXC_ERR ||
            st == IBV_WC_WR_FLUSH_ERR || st == IBV_WC_REM_ABORT_ERR ||
            st == IBV_WC_GENERAL_ERR || st == IBV_WC_FATAL_ERR;
-}
-
-uint64_t MakeCasUid(NodeId node_id, QueueId queue_id, uint16_t slot, uint16_t ts) {
-    // High bit set + non-zero 64-bit unique claim marker so it never collides with normal ints.
-    const uint64_t qhash = ((queue_id * 0x9e3779b97f4a7c15ull) >> 48) & 0xFFFu;
-    const uint64_t nid = static_cast<uint64_t>(node_id & 0xFFu);
-    return (1ull << 63) | (nid << 52) | (qhash << 40) |
-           (static_cast<uint64_t>(ts & 0x3FFFu) << 16) | static_cast<uint64_t>(slot);
 }
 
 }  // namespace
@@ -278,6 +282,12 @@ LogicalQueue::LogicalQueue(Node* node, std::shared_ptr<PeerSession> peer, QueueI
       inbound_log_(kDefaultLogSlots) {
     blind_retransmit_.store(node_->config_.health.blind_retransmit ||
                             EnvFlagEnabled("RAID_FULL_RETRANSMIT"));
+    if (EnvFlagEnabled("RAID_FAA_BLIND")) {
+        default_faa_mode_.store(FaaMode::kBlindRetransmit);
+    }
+    if (EnvFlagEnabled("RAID_FAA_CAS") || SlowTwoPhaseCasForced()) {
+        chain_faa_mode_.store(FaaMode::kCasExactlyOnce);
+    }
     recovery_telemetry_.store(node_->config_.enable_recovery_telemetry ||
                               EnvFlagEnabled("RAID_TELEMETRY"));
     onesided_witness_.store(EnvFlagEnabled("RAID_ONESIDED_WITNESS"));
@@ -440,7 +450,8 @@ Status LogicalQueue::SetTransportPolicy(TransportPolicy policy) {
     if (peer_) {
         if (after == TransportTier::kTcp) {
             peer_->tcp_mode_active.store(true, std::memory_order_seq_cst);
-        } else if (peer_->tcp_mode_active.load(std::memory_order_acquire)) {
+        } else if (peer_->tcp_mode_active.load(std::memory_order_acquire) ||
+                   peer_->multi_remote_hca_active.load(std::memory_order_acquire)) {
             std::unique_lock<std::shared_mutex> tlk(peer_->tier_atomic_mu);
             peer_->RefreshTcpModeFlag();
         }
@@ -584,6 +595,10 @@ void LogicalQueue::InstallActiveRoute(std::shared_ptr<RcRouteInstance> new_route
                                       const std::string& reason,
                                       bool is_rebalance,
                                       uint64_t duration_us) {
+    if (peer_) {
+        peer_->PreActivateRoute(queue_id_, new_tier, new_path, policy_.load());
+    }
+
     TransportTier prev_tier = TransportTier::kNone;
     PathId prev_path{};
     bool changed = false;
@@ -636,7 +651,9 @@ void LogicalQueue::InstallActiveRoute(std::shared_ptr<RcRouteInstance> new_route
     if (peer_) {
         if (new_tier == TransportTier::kTcp || policy_.load() == TransportPolicy::kForceTcp) {
             peer_->tcp_mode_active.store(true, std::memory_order_seq_cst);
-        } else if (peer_->tcp_mode_active.load(std::memory_order_acquire)) {
+        }
+        if (peer_->tcp_mode_active.load(std::memory_order_acquire) ||
+            peer_->multi_remote_hca_active.load(std::memory_order_acquire)) {
             std::unique_lock<std::shared_mutex> tlk(peer_->tier_atomic_mu);
             peer_->RefreshTcpModeFlag();
         }
@@ -743,9 +760,18 @@ Status LogicalQueue::FetchAndAdd(uint64_t* old_val,
                                  uint64_t remote_offset,
                                  uint64_t add_val,
                                  RegId region_id) {
+    return FetchAndAdd(old_val, remote_offset, add_val, region_id,
+                       ToOpSemantics(default_faa_mode_.load(std::memory_order_acquire)));
+}
+
+Status LogicalQueue::FetchAndAdd(uint64_t* old_val,
+                                 uint64_t remote_offset,
+                                 uint64_t add_val,
+                                 RegId region_id,
+                                 OpSemantics semantics) {
     OpDesc op{};
     op.op = OpType::kFaa;
-    op.semantics = OpSemantics::kExactlyOnce;
+    op.semantics = semantics;
     op.region_id = region_id;
     op.local_buf = old_val;
     op.remote_offset = remote_offset;
@@ -754,13 +780,31 @@ Status LogicalQueue::FetchAndAdd(uint64_t* old_val,
     return Execute(op, old_val);
 }
 
+Status LogicalQueue::FetchAndAdd(uint64_t* old_val,
+                                 uint64_t remote_offset,
+                                 uint64_t add_val,
+                                 OpSemantics semantics,
+                                 RegId region_id) {
+    return FetchAndAdd(old_val, remote_offset, add_val, region_id, semantics);
+}
+
+Status LogicalQueue::FetchAndAdd(uint64_t* old_val,
+                                 uint64_t remote_offset,
+                                 uint64_t add_val,
+                                 FaaMode mode,
+                                 RegId region_id) {
+    return FetchAndAdd(old_val, remote_offset, add_val, region_id, ToOpSemantics(mode));
+}
+
 Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& route,
                                      const OpDesc& op,
                                      uint16_t slot,
                                      uint16_t ts,
                                      uint64_t cas_uid,
                                      bool track_log,
-                                     uint64_t* atomic_old_out) {
+                                     uint64_t* atomic_old_out,
+                                     uint64_t* faa_claimed_base_out,
+                                     bool* faa_has_claimed_base_out) {
     if (!route || route->qp == nullptr || route->fenced.load()) {
         return Status::NotConnected("RC route is not active");
     }
@@ -906,35 +950,57 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
         wr.wr_id = 2;
         wr.sg_list = &sge;
         wr.num_sge = 1;
-        if (track_log && !blind_retransmit_.load()) {
-            wr.opcode = IBV_WR_RDMA_WRITE_WITH_IMM;
-            wr.imm_data = htonl(PackImmTag(ts, slot));
-        } else {
-            wr.opcode = IBV_WR_RDMA_WRITE;
-        }
-        wr.send_flags = IBV_SEND_SIGNALED;
         wr.wr.rdma.remote_addr = remote_addr;
         wr.wr.rdma.rkey = remote_rkey;
         if (op.length <= 64) {
             wr.send_flags |= IBV_SEND_INLINE;
         }
 
+        if (track_log && !blind_retransmit_.load()) {
+            uint64_t log_base = 0;
+            uint32_t log_rkey = 0;
+            if (onesided_witness_.load(std::memory_order_relaxed) &&
+                GetRemoteLogAccess(remote_nic, &log_base, &log_rkey)) {
+                wr.opcode = IBV_WR_RDMA_WRITE;
+                CompletionLogSlot log_slot{ts, 1, 0, 0};
+                ibv_sge log_sge{reinterpret_cast<uintptr_t>(&log_slot),
+                                static_cast<uint32_t>(sizeof(CompletionLogSlot)), 0};
+                ibv_send_wr log_wr{};
+                log_wr.wr_id = 2;
+                log_wr.sg_list = &log_sge;
+                log_wr.num_sge = 1;
+                log_wr.opcode = IBV_WR_RDMA_WRITE;
+                log_wr.send_flags = IBV_SEND_INLINE | IBV_SEND_SIGNALED;
+                log_wr.wr.rdma.remote_addr =
+                    log_base + static_cast<uint64_t>(slot) * sizeof(CompletionLogSlot);
+                log_wr.wr.rdma.rkey = log_rkey;
+                wr.next = &log_wr;
+                return post_and_poll(&wr);
+            }
+            wr.opcode = IBV_WR_RDMA_WRITE_WITH_IMM;
+            wr.imm_data = htonl(PackImmTag(ts, slot));
+        } else {
+            wr.opcode = IBV_WR_RDMA_WRITE;
+        }
+        wr.send_flags |= IBV_SEND_SIGNALED;
+
         return post_and_poll(&wr);
     }
 
     if (op.op == OpType::kCas) {
-        std::shared_lock<std::shared_mutex> tier_lk;
-        if (peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire)) {
-            tier_lk = std::shared_lock<std::shared_mutex>(peer_->tier_atomic_mu);
+        if ((remote_addr & (alignof(uint64_t) - 1u)) != 0) {
+            return Status::InvalidArgument("RDMA CAS target must be 8-byte aligned");
         }
         const bool use_two_phase = track_log && (cas_uid != 0) && !blind_retransmit_.load();
-        std::lock_guard<std::mutex> blk(bounce_mu_);
+        const uint32_t blkey = bounce_mrs_[local_nic]->lkey;
         uint8_t* meta_base = bounce_buf_ + max_payload_bounce;
         auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
+
+        PeerSession::ScopedRdmaAtomicGuard tier_guard(peer_);
+        std::unique_lock<std::mutex> blk(bounce_mu_);
         *atom_res = 0;
 
-        ibv_sge sge{reinterpret_cast<uintptr_t>(atom_res), sizeof(uint64_t),
-                    bounce_mrs_[local_nic]->lkey};
+        ibv_sge sge{reinterpret_cast<uintptr_t>(atom_res), sizeof(uint64_t), blkey};
         ibv_send_wr wr{};
         wr.wr_id = 3;
         wr.sg_list = &sge;
@@ -952,13 +1018,19 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
         }
 
         const uint64_t observed_old = *atom_res;
+        if (!IsCasUid(op.compare_val) && IsCasUid(observed_old)) {
+            // Target word is momentarily locked by another worker's 2-phase `cas_uid`.
+            // Return `kAgain` immediately so caller releases `inflight_ops_` (never starving
+            // background `InstallActiveRoute` quiesce barriers or `peer->switch_mu`)!
+            return Status::Again("RDMA CAS target temporarily claimed by peer cas_uid");
+        }
+
         if (use_two_phase && observed_old == op.compare_val) {
             // Phase 2: swap cas_uid -> desired, pipelined in ONE doorbell behind the 16B
-            // inline completion-log witness write (`lwr -> p2_wr`) so RC FIFO ordering guarantees
-            // witness visibility before `cas_uid` is released in just 2 network RTTs!
+            // inline completion-log witness write (`lwr -> p2_wr`) so RC FIFO ordering
+            // guarantees witness visibility before `cas_uid` is released in just 2 RTTs!
             auto* p2_res = reinterpret_cast<uint64_t*>(meta_base + 128);
-            ibv_sge p2_sge{reinterpret_cast<uintptr_t>(p2_res), sizeof(uint64_t),
-                           bounce_mrs_[local_nic]->lkey};
+            ibv_sge p2_sge{reinterpret_cast<uintptr_t>(p2_res), sizeof(uint64_t), blkey};
             ibv_send_wr p2_wr{};
             p2_wr.wr_id = 5;
             p2_wr.sg_list = &p2_sge;
@@ -979,8 +1051,8 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
                 log_staging->reserved = 0;
                 log_staging->cas_old_value = observed_old;
 
-                ibv_sge lsge{reinterpret_cast<uintptr_t>(log_staging), sizeof(CompletionLogSlot),
-                             bounce_mrs_[local_nic]->lkey};
+                ibv_sge lsge{reinterpret_cast<uintptr_t>(log_staging),
+                             sizeof(CompletionLogSlot), blkey};
                 ibv_send_wr lwr{};
                 lwr.wr_id = 4;
                 lwr.sg_list = &lsge;
@@ -1011,36 +1083,213 @@ Status LogicalQueue::ExecuteRdmaOnce(const std::shared_ptr<RcRouteInstance>& rou
     }
 
     if (op.op == OpType::kFaa) {
-        if (op.semantics == OpSemantics::kExactlyOnce) {
-            if (policy_.load() == TransportPolicy::kForceRdma) {
-                return Status::NotSupported("ExactlyOnce FAA requires TcpBond when kForceRdma set");
+        if ((remote_addr & (alignof(uint64_t) - 1u)) != 0) {
+            return Status::InvalidArgument("RDMA FAA target must be 8-byte aligned");
+        }
+        auto consume_test_fault = [&](FaaFaultPointForTest want) -> bool {
+            if (__builtin_expect(test_faa_fault_.load(std::memory_order_relaxed) == 0, 1)) {
+                return false;
             }
-            return ExecuteTcpRmaOnce(op, PackImmTag(ts, slot), atomic_old_out);
-        }
-        std::shared_lock<std::shared_mutex> tier_lk;
-        if (peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire)) {
-            tier_lk = std::shared_lock<std::shared_mutex>(peer_->tier_atomic_mu);
-        }
-        std::lock_guard<std::mutex> blk(bounce_mu_);
-        auto* atom_res = reinterpret_cast<uint64_t*>(bounce_buf_ + max_payload_bounce);
-        ibv_sge sge{reinterpret_cast<uintptr_t>(atom_res), sizeof(uint64_t),
-                    bounce_mrs_[local_nic]->lkey};
-        ibv_send_wr wr{};
-        wr.wr_id = 6;
-        wr.sg_list = &sge;
-        wr.num_sge = 1;
-        wr.opcode = IBV_WR_ATOMIC_FETCH_AND_ADD;
-        wr.send_flags = IBV_SEND_SIGNALED;
-        wr.wr.atomic.remote_addr = remote_addr;
-        wr.wr.atomic.rkey = remote_rkey;
-        wr.wr.atomic.compare_add = op.swap_or_add;
-        Status st = post_and_poll(&wr);
-        if (st.ok()) {
+            uint8_t exp_pt = static_cast<uint8_t>(want);
+            return test_faa_fault_.compare_exchange_strong(exp_pt, 0, std::memory_order_acq_rel);
+        };
+
+        const bool use_cas_faa = track_log && (cas_uid != 0) && !blind_retransmit_.load();
+        const uint32_t blkey = bounce_mrs_[local_nic]->lkey;
+        uint8_t* meta_base = bounce_buf_ + max_payload_bounce;
+
+        // Mode 1: One-sided native hardware FETCH_AND_ADD (user accepts blind retransmit).
+        if (!use_cas_faa) {
+            if (__builtin_expect(consume_test_fault(FaaFaultPointForTest::kBeforePhase1), 0)) {
+                route->EnsureHwFenced();
+                return Status::TransportError("injected pre-exec fault on blind FAA");
+            }
+            PeerSession::ScopedRdmaAtomicGuard tier_guard(peer_);
+            std::lock_guard<std::mutex> blk(bounce_mu_);
+            auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
+            *atom_res = 0;
+            ibv_sge sge{reinterpret_cast<uintptr_t>(atom_res), sizeof(uint64_t), blkey};
+            ibv_send_wr wr{};
+            wr.wr_id = 6;
+            wr.sg_list = &sge;
+            wr.num_sge = 1;
+            wr.opcode = IBV_WR_ATOMIC_FETCH_AND_ADD;
+            wr.send_flags = IBV_SEND_SIGNALED;
+            wr.wr.atomic.remote_addr = remote_addr;
+            wr.wr.atomic.rkey = remote_rkey;
+            wr.wr.atomic.compare_add = op.swap_or_add;
+            Status st = post_and_poll(&wr);
+            if (!st.ok()) {
+                return st;
+            }
+            if (__builtin_expect(consume_test_fault(FaaFaultPointForTest::kBlindAfterExecLostAck),
+                                 0)) {
+                route->EnsureHwFenced();
+                return Status::Timeout("injected post-exec lost ACK on blind FAA");
+            }
             const uint64_t old_v = *atom_res;
             if (atomic_old_out != nullptr) *atomic_old_out = old_v;
             if (op.local_buf != nullptr) std::memcpy(op.local_buf, &old_v, sizeof(uint64_t));
+            return Status::Ok();
         }
-        return st;
+
+        // Mode 2: One-sided 2-phase UID-CAS + inline CompletionLogSlot witness FAA
+        //         (strictly Exactly-Once; never double-applied on failover/retransmission).
+        uint64_t log_base_addr = 0;
+        uint32_t log_rkey = 0;
+        if (!GetRemoteLogAccess(remote_nic, &log_base_addr, &log_rkey)) {
+            return Status::NotConnected("Remote completion log MR unavailable for CAS-FAA");
+        }
+
+        if (__builtin_expect(consume_test_fault(FaaFaultPointForTest::kBeforePhase1), 0)) {
+            route->EnsureHwFenced();
+            return Status::TransportError("injected pre-Phase-1 fault on CAS-FAA");
+        }
+
+        uint64_t expected = LookupFaaHint(op.region_id, op.remote_offset);
+        // Bound in-call retries to a small fast burst (`kMaxFastRetries = 8`) and return `kAgain`
+        // immediately whenever `IsCasUid(observed_old)` is encountered, so `LogicalQueue::Execute`
+        // releases `inflight_ops_` between waits and NEVER blocks background `InstallActiveRoute`
+        // quiesce barriers (`peer->switch_mu`) while a recovering peer releases its `cas_uid`!
+        constexpr int kMaxFastRetries = 8;
+        for (int fast_try = 0; fast_try < kMaxFastRetries; ++fast_try) {
+            if (IsCasUid(expected)) {
+                std::lock_guard<std::mutex> blk(bounce_mu_);
+                auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
+                *atom_res = 0;
+                ibv_sge rsge{reinterpret_cast<uintptr_t>(atom_res), sizeof(uint64_t), blkey};
+                ibv_send_wr rwr{};
+                rwr.wr_id = 7;
+                rwr.sg_list = &rsge;
+                rwr.num_sge = 1;
+                rwr.opcode = IBV_WR_RDMA_READ;
+                rwr.send_flags = IBV_SEND_SIGNALED;
+                rwr.wr.rdma.remote_addr = remote_addr;
+                rwr.wr.rdma.rkey = remote_rkey;
+                Status rst = post_and_poll(&rwr);
+                if (!rst.ok()) {
+                    return rst;
+                }
+                expected = *atom_res;
+                if (IsCasUid(expected)) {
+                    return Status::Again("RDMA CAS-FAA target temporarily claimed by peer cas_uid");
+                }
+            }
+
+            PeerSession::ScopedRdmaAtomicGuard tier_guard(peer_);
+            std::unique_lock<std::mutex> blk(bounce_mu_);
+            auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
+
+            if (faa_claimed_base_out != nullptr) {
+                *faa_claimed_base_out = expected;
+            }
+            if (faa_has_claimed_base_out != nullptr) {
+                *faa_has_claimed_base_out = true;
+            }
+
+            *atom_res = 0;
+            ibv_sge sge{reinterpret_cast<uintptr_t>(atom_res), sizeof(uint64_t), blkey};
+            ibv_send_wr wr{};
+            wr.wr_id = 8;
+            wr.sg_list = &sge;
+            wr.num_sge = 1;
+            wr.opcode = IBV_WR_ATOMIC_CMP_AND_SWP;
+            wr.send_flags = IBV_SEND_SIGNALED;
+            wr.wr.atomic.remote_addr = remote_addr;
+            wr.wr.atomic.rkey = remote_rkey;
+            wr.wr.atomic.compare_add = expected;
+            wr.wr.atomic.swap = cas_uid;
+
+            Status st = post_and_poll(&wr);
+            if (!st.ok()) {
+                return st;
+            }
+
+            const uint64_t observed_old = *atom_res;
+            if (observed_old == expected) {
+                if (__builtin_expect(
+                        consume_test_fault(FaaFaultPointForTest::kAfterPhase1BeforePhase2), 0)) {
+                    route->EnsureHwFenced();
+                    return Status::Timeout("injected fault after Phase 1 before Phase 2");
+                }
+
+                const uint64_t desired = observed_old + op.swap_or_add;
+                auto* log_staging = reinterpret_cast<CompletionLogSlot*>(meta_base + 64);
+                log_staging->time_stamp = ts;
+                log_staging->finished = 1;
+                log_staging->reserved = 0;
+                log_staging->cas_old_value = observed_old;
+
+                ibv_sge lsge{reinterpret_cast<uintptr_t>(log_staging), sizeof(CompletionLogSlot),
+                             blkey};
+                ibv_send_wr lwr{};
+                lwr.wr_id = 9;
+                lwr.sg_list = &lsge;
+                lwr.num_sge = 1;
+                lwr.opcode = IBV_WR_RDMA_WRITE;
+                lwr.send_flags = IBV_SEND_INLINE;
+                lwr.wr.rdma.remote_addr =
+                    log_base_addr + static_cast<uint64_t>(slot) * sizeof(CompletionLogSlot);
+                lwr.wr.rdma.rkey = log_rkey;
+
+                if (__builtin_expect(
+                        consume_test_fault(FaaFaultPointForTest::kAfterWitnessBeforePhase2), 0)) {
+                    lwr.next = nullptr;
+                    lwr.send_flags |= IBV_SEND_SIGNALED;
+                    Status wst = post_and_poll(&lwr);
+                    if (!wst.ok()) {
+                        return wst;
+                    }
+                    route->EnsureHwFenced();
+                    return Status::Timeout("injected fault after witness write before Phase 2");
+                }
+
+                auto* p2_res = reinterpret_cast<uint64_t*>(meta_base + 128);
+                *p2_res = 0;
+                ibv_sge p2_sge{reinterpret_cast<uintptr_t>(p2_res), sizeof(uint64_t), blkey};
+                ibv_send_wr p2_wr{};
+                p2_wr.wr_id = 10;
+                p2_wr.sg_list = &p2_sge;
+                p2_wr.num_sge = 1;
+                p2_wr.opcode = IBV_WR_ATOMIC_CMP_AND_SWP;
+                p2_wr.send_flags = IBV_SEND_SIGNALED;
+                p2_wr.wr.atomic.remote_addr = remote_addr;
+                p2_wr.wr.atomic.rkey = remote_rkey;
+                p2_wr.wr.atomic.compare_add = cas_uid;
+                p2_wr.wr.atomic.swap = desired;
+
+                lwr.next = &p2_wr;
+                st = post_and_poll(&lwr);
+                if (!st.ok()) {
+                    return st;
+                }
+
+                if (__builtin_expect(consume_test_fault(FaaFaultPointForTest::kAfterPhase2LostAck),
+                                     0)) {
+                    route->EnsureHwFenced();
+                    return Status::Timeout("injected lost ACK after Phase 2 commit");
+                }
+
+                UpdateFaaHint(op.region_id, op.remote_offset, desired);
+                if (atomic_old_out != nullptr) {
+                    *atomic_old_out = observed_old;
+                }
+                if (op.local_buf != nullptr) {
+                    std::memcpy(op.local_buf, &observed_old, sizeof(uint64_t));
+                }
+                return Status::Ok();
+            }
+
+            if (faa_has_claimed_base_out != nullptr) {
+                *faa_has_claimed_base_out = false;
+            }
+            if (IsCasUid(observed_old)) {
+                return Status::Again("RDMA CAS-FAA target temporarily claimed by peer cas_uid");
+            }
+            UpdateFaaHint(op.region_id, op.remote_offset, observed_old);
+            expected = observed_old;
+        }
+        return Status::Again("RDMA CAS-FAA fast retry burst yielded for fairness");
     }
 
     return Status::NotSupported("Unsupported OpType");
@@ -1052,7 +1301,9 @@ Status LogicalQueue::ExecuteDcOnce(PathId path,
                                    uint16_t ts,
                                    uint64_t cas_uid,
                                    bool track_log,
-                                   uint64_t* atomic_old_out) {
+                                   uint64_t* atomic_old_out,
+                                   uint64_t* faa_claimed_base_out,
+                                   bool* faa_has_claimed_base_out) {
     if (!node_->dc_plugin_ || !path.valid()) {
         return Status::NotConnected("DCQP bridge route is not active");
     }
@@ -1150,26 +1401,31 @@ Status LogicalQueue::ExecuteDcOnce(PathId path,
     }
 
     if (op.op == OpType::kCas) {
-        std::shared_lock<std::shared_mutex> tier_lk;
-        if (peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire)) {
-            tier_lk = std::shared_lock<std::shared_mutex>(peer_->tier_atomic_mu);
+        if ((remote_addr & (alignof(uint64_t) - 1u)) != 0) {
+            return Status::InvalidArgument("DCQP CAS target must be 8-byte aligned");
         }
         const bool use_two_phase = track_log && (cas_uid != 0) && !blind_retransmit_.load();
         uint64_t log_base_addr = 0;
         uint32_t log_rkey = 0;
         const bool has_remote_log =
             use_two_phase && GetRemoteLogAccess(remote_nic, &log_base_addr, &log_rkey);
-
-        std::lock_guard<std::mutex> blk(bounce_mu_);
-        auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
         const uint32_t blkey = bounce_mrs_[local_nic]->lkey;
+
+        PeerSession::ScopedRdmaAtomicGuard tier_guard(peer_);
+        std::unique_lock<std::mutex> blk(bounce_mu_);
+        auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
 
         uint64_t observed_old = 0;
         Status st = node_->dc_plugin_->CompareAndSwap(
             peer_->peer_node_id, path, queue_id_, atom_res, blkey, remote_addr, remote_rkey,
-            op.compare_val, use_two_phase ? cas_uid : op.swap_or_add, &observed_old, timeout_ms);
+            op.compare_val, use_two_phase ? cas_uid : op.swap_or_add, &observed_old,
+            timeout_ms);
         if (!st.ok()) {
             return st;
+        }
+
+        if (!IsCasUid(op.compare_val) && IsCasUid(observed_old)) {
+            return Status::Again("DCQP CAS target temporarily claimed by peer cas_uid");
         }
 
         if (use_two_phase && observed_old == op.compare_val) {
@@ -1210,11 +1466,164 @@ Status LogicalQueue::ExecuteDcOnce(PathId path,
     }
 
     if (op.op == OpType::kFaa) {
-        if (policy_.load() == TransportPolicy::kForceRdma) {
-            return Status::NotSupported("FAA not supported on DCQP under kForceRdma");
+        if ((remote_addr & (alignof(uint64_t) - 1u)) != 0) {
+            return Status::InvalidArgument("DCQP FAA target must be 8-byte aligned");
         }
-        const uint32_t imm_tag = (track_log && !blind_retransmit_.load()) ? PackImmTag(ts, slot) : 0;
-        return ExecuteTcpRmaOnce(op, imm_tag, atomic_old_out);
+        auto consume_test_fault = [&](FaaFaultPointForTest want) -> bool {
+            if (__builtin_expect(test_faa_fault_.load(std::memory_order_relaxed) == 0, 1)) {
+                return false;
+            }
+            uint8_t exp_pt = static_cast<uint8_t>(want);
+            return test_faa_fault_.compare_exchange_strong(exp_pt, 0, std::memory_order_acq_rel);
+        };
+
+        const bool use_cas_faa = track_log && (cas_uid != 0) && !blind_retransmit_.load();
+        const uint32_t blkey = bounce_mrs_[local_nic]->lkey;
+
+        // Mode 1: One-sided native hardware FETCH_AND_ADD over DCQP (blind retransmit).
+        if (!use_cas_faa) {
+            if (__builtin_expect(consume_test_fault(FaaFaultPointForTest::kBeforePhase1), 0)) {
+                return Status::TransportError("injected pre-exec fault on DCQP blind FAA");
+            }
+            PeerSession::ScopedRdmaAtomicGuard tier_guard(peer_);
+            std::unique_lock<std::mutex> blk(bounce_mu_);
+            auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
+            uint64_t observed_old = 0;
+            Status st = node_->dc_plugin_->FetchAndAdd(
+                peer_->peer_node_id, path, queue_id_, atom_res, blkey, remote_addr, remote_rkey,
+                op.swap_or_add, &observed_old, timeout_ms);
+            if (st.code() == StatusCode::kNotSupported &&
+                policy_.load() != TransportPolicy::kForceRdma &&
+                node_->config_.enable_tcp_fallback) {
+                if (blk.owns_lock()) blk.unlock();
+                tier_guard.Release();
+                return ExecuteTcpRmaOnce(op, /*imm_tag=*/0, atomic_old_out);
+            }
+            if (st.ok() &&
+                __builtin_expect(consume_test_fault(FaaFaultPointForTest::kBlindAfterExecLostAck),
+                                 0)) {
+                return Status::Timeout("injected post-exec lost ACK on DCQP blind FAA");
+            }
+            if (st.ok()) {
+                if (atomic_old_out != nullptr) *atomic_old_out = observed_old;
+                if (op.local_buf != nullptr) {
+                    std::memcpy(op.local_buf, &observed_old, sizeof(uint64_t));
+                }
+            }
+            return st;
+        }
+
+        // Mode 2: One-sided 2-phase UID-CAS + CompletionLogSlot witness FAA over DCQP.
+        uint64_t log_base_addr = 0;
+        uint32_t log_rkey = 0;
+        if (!GetRemoteLogAccess(remote_nic, &log_base_addr, &log_rkey)) {
+            return Status::NotConnected("Remote completion log MR unavailable for DCQP CAS-FAA");
+        }
+        if (__builtin_expect(consume_test_fault(FaaFaultPointForTest::kBeforePhase1), 0)) {
+            return Status::TransportError("injected pre-Phase-1 fault on DCQP CAS-FAA");
+        }
+
+        uint64_t expected = LookupFaaHint(op.region_id, op.remote_offset);
+        constexpr int kMaxFastRetries = 8;
+        for (int fast_try = 0; fast_try < kMaxFastRetries; ++fast_try) {
+            if (IsCasUid(expected)) {
+                std::lock_guard<std::mutex> blk(bounce_mu_);
+                auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
+                *atom_res = 0;
+                Status rst = node_->dc_plugin_->Read(peer_->peer_node_id, path, queue_id_, atom_res,
+                                                     blkey, remote_addr, remote_rkey,
+                                                     sizeof(uint64_t), timeout_ms);
+                if (!rst.ok()) {
+                    return rst;
+                }
+                expected = *atom_res;
+                if (IsCasUid(expected)) {
+                    return Status::Again("DCQP CAS-FAA target temporarily claimed by peer cas_uid");
+                }
+            }
+
+            PeerSession::ScopedRdmaAtomicGuard tier_guard(peer_);
+            std::unique_lock<std::mutex> blk(bounce_mu_);
+            auto* atom_res = reinterpret_cast<uint64_t*>(meta_base);
+
+            if (faa_claimed_base_out != nullptr) {
+                *faa_claimed_base_out = expected;
+            }
+            if (faa_has_claimed_base_out != nullptr) {
+                *faa_has_claimed_base_out = true;
+            }
+
+            uint64_t observed_old = 0;
+            Status st = node_->dc_plugin_->CompareAndSwap(
+                peer_->peer_node_id, path, queue_id_, atom_res, blkey, remote_addr, remote_rkey,
+                expected, cas_uid, &observed_old, timeout_ms);
+            if (!st.ok()) {
+                return st;
+            }
+
+            if (observed_old == expected) {
+                if (__builtin_expect(
+                        consume_test_fault(FaaFaultPointForTest::kAfterPhase1BeforePhase2), 0)) {
+                    return Status::TransportError(
+                        "injected DCQP fault after Phase 1 CAS(expected->cas_uid)");
+                }
+
+                const uint64_t desired = observed_old + op.swap_or_add;
+                auto* log_staging = reinterpret_cast<CompletionLogSlot*>(meta_base + 64);
+                log_staging->time_stamp = ts;
+                log_staging->finished = 1;
+                log_staging->reserved = 0;
+                log_staging->cas_old_value = observed_old;
+
+                const uint64_t log_remote_addr =
+                    log_base_addr + static_cast<uint64_t>(slot) * sizeof(CompletionLogSlot);
+                st = node_->dc_plugin_->Write(
+                    peer_->peer_node_id, path, queue_id_, log_staging, blkey, log_remote_addr,
+                    log_rkey, sizeof(CompletionLogSlot), nullptr, 0, 0, 0, timeout_ms);
+                if (!st.ok()) {
+                    return st;
+                }
+
+                if (__builtin_expect(
+                        consume_test_fault(FaaFaultPointForTest::kAfterWitnessBeforePhase2), 0)) {
+                    return Status::TransportError(
+                        "injected DCQP fault after witness write before Phase 2 CAS");
+                }
+
+                auto* p2_res = reinterpret_cast<uint64_t*>(meta_base + 128);
+                uint64_t dummy = 0;
+                st = node_->dc_plugin_->CompareAndSwap(
+                    peer_->peer_node_id, path, queue_id_, p2_res, blkey, remote_addr, remote_rkey,
+                    cas_uid, desired, &dummy, timeout_ms);
+                if (!st.ok()) {
+                    return st;
+                }
+
+                if (__builtin_expect(consume_test_fault(FaaFaultPointForTest::kAfterPhase2LostAck),
+                                     0)) {
+                    return Status::Timeout("injected DCQP lost ACK after Phase 2 commit");
+                }
+
+                UpdateFaaHint(op.region_id, op.remote_offset, desired);
+                if (atomic_old_out != nullptr) {
+                    *atomic_old_out = observed_old;
+                }
+                if (op.local_buf != nullptr) {
+                    std::memcpy(op.local_buf, &observed_old, sizeof(uint64_t));
+                }
+                return Status::Ok();
+            }
+
+            if (faa_has_claimed_base_out != nullptr) {
+                *faa_has_claimed_base_out = false;
+            }
+            if (IsCasUid(observed_old)) {
+                return Status::Again("DCQP CAS-FAA target temporarily claimed by peer cas_uid");
+            }
+            UpdateFaaHint(op.region_id, op.remote_offset, observed_old);
+            expected = observed_old;
+        }
+        return Status::Again("DCQP CAS-FAA fast retry burst yielded for fairness");
     }
 
     return Status::NotSupported("Unsupported OpType");
@@ -1225,15 +1634,6 @@ Status LogicalQueue::ExecuteTcpRmaOnce(const OpDesc& op,
                                        uint64_t* atomic_old_out) {
     if (!node_->config_.enable_tcp_fallback) {
         return Status::NotSupported("TCP fallback is disabled");
-    }
-
-    // Cross-tier atomic isolation (`IBV_ATOMIC_HCA` vs CPU `LOCK CMPXCHG`/`XADD`):
-    // Exclusively serialize TCP CAS/FAA against any sibling RDMA CAS/FAA on this PeerSession!
-    std::unique_lock<std::shared_mutex> tier_lk;
-    if ((op.op == OpType::kCas || op.op == OpType::kFaa) && peer_) {
-        peer_->tcp_mode_active.store(true, std::memory_order_seq_cst);
-        tier_lk = std::unique_lock<std::shared_mutex>(peer_->tier_atomic_mu);
-        peer_->WaitSiblingRcQuiescent(queue_id_);
     }
 
     CtrlOpcode opcode = CtrlOpcode::kTcpRmaRead;
@@ -1266,25 +1666,52 @@ Status LogicalQueue::ExecuteTcpRmaOnce(const OpDesc& op,
             break;
     }
 
-    CtrlOpcode resp_op{};
-    std::vector<uint8_t> resp_buf;
-    Status st = node_->ctrl_mux_->SendRequest(peer_->peer_node_id, opcode, EncodeTcpRmaReq(req),
-                                              &resp_op, &resp_buf,
-                                              node_->config_.health.op_timeout_ms);
-    if (!st.ok()) {
-        return st;
-    }
-    if (resp_op != CtrlOpcode::kTcpRmaResp) {
-        return Status::TransportError("Unexpected TCP RMA response opcode");
-    }
-
+    const std::vector<uint8_t> encoded_req = EncodeTcpRmaReq(req);
+    const uint64_t retry_deadline =
+        SteadyUs() +
+        static_cast<uint64_t>(std::max<uint32_t>(node_->config_.health.op_timeout_ms, 500u)) *
+            2000ull;
     TcpRmaWireResp resp{};
-    st = DecodeTcpRmaResp(resp_buf.data(), resp_buf.size(), &resp);
-    if (!st.ok()) {
-        return st;
-    }
-    if (resp.status_code != static_cast<uint32_t>(StatusCode::kOk)) {
-        return Status(static_cast<StatusCode>(resp.status_code), "Remote TCP RMA returned error");
+
+    while (true) {
+        // Cross-tier atomic isolation (`IBV_ATOMIC_HCA` vs CPU `LOCK CMPXCHG`/`XADD`):
+        // Exclusively serialize TCP CAS/FAA against any sibling RDMA CAS/FAA on this PeerSession,
+        // releasing `tier_lk` if responder reports `kAgain` (in-flight crashed RDMA `cas_uid`).
+        std::unique_lock<std::shared_mutex> tier_lk;
+        if ((op.op == OpType::kCas || op.op == OpType::kFaa) && peer_) {
+            peer_->tcp_mode_active.store(true, std::memory_order_seq_cst);
+            tier_lk = std::unique_lock<std::shared_mutex>(peer_->tier_atomic_mu);
+            peer_->WaitSiblingRcQuiescent(queue_id_);
+        }
+
+        CtrlOpcode resp_op{};
+        std::vector<uint8_t> resp_buf;
+        Status st = node_->ctrl_mux_->SendRequest(
+            peer_->peer_node_id, opcode, encoded_req, &resp_op, &resp_buf,
+            node_->config_.health.op_timeout_ms);
+        if (!st.ok()) {
+            return st;
+        }
+        if (resp_op != CtrlOpcode::kTcpRmaResp) {
+            return Status::TransportError("Unexpected TCP RMA response opcode");
+        }
+
+        resp = TcpRmaWireResp{};
+        st = DecodeTcpRmaResp(resp_buf.data(), resp_buf.size(), &resp);
+        if (!st.ok()) {
+            return st;
+        }
+        if (resp.status_code == static_cast<uint32_t>(StatusCode::kAgain) &&
+            SteadyUs() < retry_deadline) {
+            if (tier_lk.owns_lock()) tier_lk.unlock();
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
+            continue;
+        }
+        if (resp.status_code != static_cast<uint32_t>(StatusCode::kOk)) {
+            return Status(static_cast<StatusCode>(resp.status_code),
+                          "Remote TCP RMA returned error");
+        }
+        break;
     }
 
     if (op.op == OpType::kRead && op.length > 0 && op.local_buf != nullptr) {
@@ -1320,74 +1747,108 @@ Status LogicalQueue::Execute(const OpDesc& op,
         if (!outbound_tracker_.Begin(op, &slot, &ts)) {
             return Status::Again("Outbound InflightTracker is full");
         }
-        if (op.op == OpType::kCas) {
+        if (op.op == OpType::kCas || op.op == OpType::kFaa) {
             cas_uid = MakeCasUid(node_->node_id(), queue_id_, slot, ts);
         }
     }
+
+    const uint64_t again_deadline =
+        SteadyUs() +
+        static_cast<uint64_t>(std::max<uint32_t>(node_->config_.health.op_timeout_ms, 500u)) *
+            3000ull;
+    uint32_t again_iters = 0;
 
     TransportTier cur_tier = TransportTier::kNone;
     PathId cur_path{};
     uint64_t cur_epoch = 0;
     std::shared_ptr<RcRouteInstance> rc_inst;
-    const TransportPolicy pol = policy_.load(std::memory_order_acquire);
-
-    {
-        std::unique_lock<std::mutex> glock(gate_mu_);
-        gate_cv_.wait(glock, [this]() { return !switching_; });
-        ++inflight_ops_;
-        {
-            std::lock_guard<std::mutex> rlock(route_mu_);
-            cur_tier = (pol == TransportPolicy::kForceTcp) ? TransportTier::kTcp
-                                                           : active_tier_.load();
-            cur_path = active_path_;
-            cur_epoch = path_epoch_.load();
-            rc_inst = active_rc_;
-        }
-    }
-
+    TransportPolicy pol = policy_.load(std::memory_order_acquire);
     Status st;
-    TransportTier used_tier = cur_tier;
+    TransportTier used_tier = TransportTier::kNone;
+    uint64_t faa_claimed_base = 0;
+    bool faa_has_claimed_base = false;
 
-    if (pol == TransportPolicy::kForceRdma && cur_tier == TransportTier::kTcp) {
-        st = Status::AllPathsFailed("kForceRdma active while queue is on TCP tier");
-    } else if (cur_tier == TransportTier::kRdmaRc) {
-        st = ExecuteRdmaOnce(rc_inst, op, slot, ts, cas_uid, track_log, atomic_old_out);
-        if (st.ok()) {
-            if (op.op == OpType::kFaa && op.semantics == OpSemantics::kExactlyOnce) {
-                stat_ops_tcp_.fetch_add(1);
-                used_tier = TransportTier::kTcp;
-            } else {
+    while (true) {
+        pol = policy_.load(std::memory_order_acquire);
+        {
+            std::unique_lock<std::mutex> glock(gate_mu_);
+            gate_cv_.wait(glock, [this]() { return !switching_; });
+            ++inflight_ops_;
+            {
+                std::lock_guard<std::mutex> rlock(route_mu_);
+                cur_tier = (pol == TransportPolicy::kForceTcp) ? TransportTier::kTcp
+                                                               : active_tier_.load();
+                cur_path = active_path_;
+                cur_epoch = path_epoch_.load();
+                rc_inst = active_rc_;
+            }
+        }
+
+        used_tier = cur_tier;
+        faa_claimed_base = 0;
+        faa_has_claimed_base = false;
+
+        if (pol == TransportPolicy::kForceRdma && cur_tier == TransportTier::kTcp) {
+            st = Status::AllPathsFailed("kForceRdma active while queue is on TCP tier");
+        } else if (cur_tier == TransportTier::kRdmaRc) {
+            st = ExecuteRdmaOnce(rc_inst, op, slot, ts, cas_uid, track_log, atomic_old_out,
+                                 &faa_claimed_base, &faa_has_claimed_base);
+            if (st.ok()) {
                 stat_ops_rdma_rc_.fetch_add(1);
             }
-        }
-    } else if (cur_tier == TransportTier::kRdmaDc) {
-        st = ExecuteDcOnce(cur_path, op, slot, ts, cas_uid, track_log, atomic_old_out);
-        if (st.ok()) {
-            if (op.op == OpType::kFaa) {
-                stat_ops_tcp_.fetch_add(1);
-                used_tier = TransportTier::kTcp;
-            } else {
+        } else if (cur_tier == TransportTier::kRdmaDc) {
+            st = ExecuteDcOnce(cur_path, op, slot, ts, cas_uid, track_log, atomic_old_out,
+                               &faa_claimed_base, &faa_has_claimed_base);
+            if (st.ok()) {
                 stat_ops_rdma_dc_.fetch_add(1);
             }
+        } else if (cur_tier == TransportTier::kTcp) {
+            const uint32_t imm_tag =
+                (track_log && !blind_retransmit_.load()) ? PackImmTag(ts, slot) : 0;
+            st = ExecuteTcpRmaOnce(op, imm_tag, atomic_old_out);
+            if (st.ok()) {
+                stat_ops_tcp_.fetch_add(1);
+            }
+        } else {
+            st = Status::NotConnected("LogicalQueue has no active route");
         }
-    } else if (cur_tier == TransportTier::kTcp) {
-        const uint32_t imm_tag = (track_log && !blind_retransmit_.load()) ? PackImmTag(ts, slot) : 0;
-        st = ExecuteTcpRmaOnce(op, imm_tag, atomic_old_out);
-        if (st.ok()) {
-            stat_ops_tcp_.fetch_add(1);
-        }
-    } else {
-        st = Status::NotConnected("LogicalQueue has no active route");
-    }
 
-    {
-        std::lock_guard<std::mutex> glock(gate_mu_);
-        if (inflight_ops_ > 0) {
-            --inflight_ops_;
+        {
+            std::lock_guard<std::mutex> glock(gate_mu_);
+            if (inflight_ops_ > 0) {
+                --inflight_ops_;
+            }
+            if (switching_ && inflight_ops_ == 0) {
+                gate_cv_.notify_all();
+            }
         }
-        if (switching_ && inflight_ops_ == 0) {
-            gate_cv_.notify_all();
+
+        if (st.code() == StatusCode::kAgain &&
+            (op.op == OpType::kCas || op.op == OpType::kFaa) &&
+            SteadyUs() < again_deadline) {
+            ++again_iters;
+            if (again_iters <= 16) {
+                // Short user-space pause for normal ~2-3us RDMA CAS contention (avoids
+                // Linux ~55us nanosleep penalty while still releasing `inflight_ops_` above).
+                const uint32_t spins =
+                    (1u << std::min<uint32_t>(again_iters, 6u)) +
+                    static_cast<uint32_t>((queue_id_ * 17u + again_iters * 13u) & 31u);
+                for (uint32_t s = 0; s < spins; ++s) {
+#if defined(__x86_64__) || defined(_M_X64)
+                    __builtin_ia32_pause();
+#endif
+                }
+                if ((again_iters & 3u) == 0u) {
+                    std::this_thread::yield();
+                }
+            } else {
+                // Longer sleep when waiting on a crashed peer's failover recovery.
+                const uint32_t us = std::min<uint32_t>((again_iters - 16u) * 5u, 50u);
+                std::this_thread::sleep_for(std::chrono::microseconds(us));
+            }
+            continue;
         }
+        break;
     }
 
     if (st.ok()) {
@@ -1401,8 +1862,10 @@ Status LogicalQueue::Execute(const OpDesc& op,
     }
 
     if (st.IsRecoverableTransportError() && pol != TransportPolicy::kForceTcp) {
-        Status rec_st = RecoverAndReplay(op, slot, ts, cas_uid, track_log, cur_epoch, cur_path,
-                                         cur_tier, st, atomic_old_out, executed_tier_out);
+        Status rec_st =
+            RecoverAndReplay(op, slot, ts, cas_uid, track_log, cur_epoch, cur_path, cur_tier, st,
+                             atomic_old_out, executed_tier_out, faa_claimed_base,
+                             faa_has_claimed_base);
         if (track_log) {
             outbound_tracker_.Complete(slot);
         }
@@ -1651,7 +2114,9 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
                                       TransportTier failed_tier,
                                       const Status& err,
                                       uint64_t* atomic_old_out,
-                                      TransportTier* executed_tier_out) {
+                                      TransportTier* executed_tier_out,
+                                      uint64_t faa_claimed_base,
+                                      bool faa_has_claimed_base) {
     std::lock_guard<std::mutex> rec_lock(recovery_mu_);
 
     // Step 1: If the queue is still on `failed_epoch` (i.e. Fast Path kNicEvent hasn't already
@@ -1673,7 +2138,8 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
             }
             if (!already_tripped) {
                 // Silent blackhole slow-path: check local NIC first; if local NIC is UP,
-                // ONLY trip 2D path_health[i][j]!
+                // trip 2D path_health[i][j] immediately when alternative RDMA NICs exist, or
+                // record a soft error on single-NIC topologies so RC/DC rebuilds on `{0,0}` first!
                 node_->nic_monitor_->RefreshNow("slow_path_check");
                 const auto local_descs = node_->nic_monitor_->SnapshotDescs();
                 const bool local_is_up =
@@ -1682,11 +2148,17 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
                 if (local_is_up) {
                     std::lock_guard<std::mutex> plock(peer_->mu);
                     peer_->EnsureMatricesLocked();
+                    const bool has_alt_rdma_nics =
+                        (local_descs.size() > 1 || peer_->remote_nics.size() > 1);
                     if (static_cast<size_t>(failed_path.local_nic) < peer_->path_health.size() &&
                         static_cast<size_t>(failed_path.remote_nic) <
                             peer_->path_health[failed_path.local_nic].size()) {
-                        peer_->path_health[failed_path.local_nic][failed_path.remote_nic]
-                            ->TripImmediately();
+                        auto& ph = peer_->path_health[failed_path.local_nic][failed_path.remote_nic];
+                        if (has_alt_rdma_nics) {
+                            ph->TripImmediately();
+                        } else {
+                            (void)ph->RecordFailure();
+                        }
                     }
                 }
             }
@@ -1697,8 +2169,17 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
             shared_from_this(), failed_epoch, "data_path_err:" + err.ToString(),
             need_remote_fence);
         if (!sw_st.ok()) {
-            return sw_st;
+            const TransportPolicy cur_pol = policy_.load(std::memory_order_acquire);
+            if (!node_->config_.enable_tcp_fallback ||
+                cur_pol == TransportPolicy::kForceRdma) {
+                return sw_st;
+            }
         }
+    } else if (failed_tier == TransportTier::kRdmaRc && failed_epoch != 0 && node_ != nullptr &&
+               peer_) {
+        // Ensure responder's old RC QP is fenced even if `OnLocalNicEvent` already bumped
+        // `path_epoch_` locally before this worker thread observed its WQE error!
+        node_->FenceRemoteQueueEpoch(peer_->peer_node_id, queue_id_, failed_epoch);
     }
 
     const TransportPolicy pol = policy_.load();
@@ -1708,8 +2189,11 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
 
     const bool blind_mode = blind_retransmit_.load();
 
-    // Step 2: R-AID Failure-Type-Aware Exactly-Once Recovery over the new active route!
-    if (track_log && !blind_mode) {
+    // Helper: 3-state R-AID Failure-Type-Aware Reconciliation for `kWrite`, `kCas`, and
+    // CAS-based `kFaa` (`cas_uid != 0`). Sets `*completed_out = true` if the operation was
+    // either finalized from a mid-2-phase `cas_uid` state or skipped as Post-Failure.
+    auto reconcile_logged_op = [&](bool* completed_out) -> Status {
+        *completed_out = false;
         std::vector<CompletionLogSlot> remote_log;
         Status log_st = ReadRemoteCompletionLog(&remote_log);
         if (!log_st.ok()) {
@@ -1717,26 +2201,46 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
                                           log_st.ToString());
         }
 
-        if (failed_op.op == OpType::kCas && cas_uid != 0) {
+        if ((failed_op.op == OpType::kCas || failed_op.op == OpType::kFaa) && cas_uid != 0) {
             uint64_t observed = 0;
             Status rd_st = ReadRemoteU64(failed_op.region_id, failed_op.remote_offset, &observed);
             if (!rd_st.ok()) {
-                return Status::AllPathsFailed("Failed to inspect CAS target during recovery: " +
+                return Status::AllPathsFailed("Failed to inspect atomic target during recovery: " +
                                               rd_st.ToString());
             }
 
             if (observed == cas_uid) {
-                // Mid-2-Phase CAS: Phase 1 claimed target with `cas_uid` before fault!
-                // Persist completion witness (`cas_old_value = compare_val`) BEFORE Phase 2
-                // so a secondary fault during Phase 2 never loses the original old value.
-                if (!(slot < remote_log.size() && remote_log[slot].finished != 0 &&
-                      remote_log[slot].time_stamp == ts)) {
-                    (void)WriteRemoteCompletionSlot(slot, ts, failed_op.compare_val);
+                // Mid-2-Phase CAS / CAS-FAA: Phase 1 claimed target with `cas_uid` before fault!
+                const bool log_already_written =
+                    (slot < remote_log.size() && remote_log[slot].finished != 0 &&
+                     remote_log[slot].time_stamp == ts);
+
+                uint64_t orig_old = failed_op.compare_val;
+                uint64_t desired_val = failed_op.swap_or_add;
+                if (failed_op.op == OpType::kFaa) {
+                    if (log_already_written) {
+                        orig_old = remote_log[slot].cas_old_value;
+                    } else if (faa_has_claimed_base) {
+                        orig_old = faa_claimed_base;
+                    } else {
+                        return Status::Internal(
+                            "CAS-FAA recovery observed cas_uid without claimed_base");
+                    }
+                    desired_val = orig_old + failed_op.swap_or_add;
+                }
+
+                // Persist completion witness (`cas_old_value = orig_old`) BEFORE Phase 2
+                // so a secondary fault during Phase 2 never loses the original old value!
+                if (!log_already_written) {
+                    (void)WriteRemoteCompletionSlot(slot, ts, orig_old);
                 }
 
                 OpDesc p2 = failed_op;
+                p2.op = OpType::kCas;
                 p2.semantics = OpSemantics::kIdempotent;
                 p2.compare_val = cas_uid;
+                p2.swap_or_add = desired_val;
+                p2.local_buf = nullptr;
                 uint64_t dummy_old = 0;
 
                 TransportTier tier = TransportTier::kNone;
@@ -1759,7 +2263,7 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
                 }
                 if (!p2_st.ok() && tier != TransportTier::kTcp &&
                     node_->config_.enable_tcp_fallback && pol != TransportPolicy::kForceRdma) {
-                    // `CAS(cas_uid -> desired)` is strictly idempotent because `cas_uid` is
+                    // `CAS(cas_uid -> desired_val)` is strictly idempotent because `cas_uid` is
                     // unique to `(node_id, queue_id, slot, ts)`.
                     p2_st = ExecuteTcpRmaOnce(p2, /*imm_tag=*/0, &dummy_old);
                     if (p2_st.ok()) {
@@ -1769,6 +2273,9 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
                 if (!p2_st.ok()) {
                     return p2_st;
                 }
+                if (failed_op.op == OpType::kFaa) {
+                    UpdateFaaHint(failed_op.region_id, failed_op.remote_offset, desired_val);
+                }
                 stat_post_failure_skipped_.fetch_add(1);
                 if (tier == TransportTier::kRdmaRc) {
                     stat_ops_rdma_rc_.fetch_add(1);
@@ -1777,11 +2284,12 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
                 } else {
                     stat_ops_tcp_.fetch_add(1);
                 }
-                if (atomic_old_out != nullptr) *atomic_old_out = failed_op.compare_val;
+                if (atomic_old_out != nullptr) *atomic_old_out = orig_old;
                 if (failed_op.local_buf != nullptr) {
-                    std::memcpy(failed_op.local_buf, &failed_op.compare_val, sizeof(uint64_t));
+                    std::memcpy(failed_op.local_buf, &orig_old, sizeof(uint64_t));
                 }
                 if (executed_tier_out != nullptr) *executed_tier_out = tier;
+                *completed_out = true;
                 return Status::Ok();
             }
 
@@ -1790,77 +2298,168 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
                 // Post-Failure: Both Phase 1 and Phase 2 committed before fault!
                 stat_post_failure_skipped_.fetch_add(1);
                 const uint64_t saved_old = remote_log[slot].cas_old_value;
+                if (failed_op.op == OpType::kFaa) {
+                    UpdateFaaHint(failed_op.region_id, failed_op.remote_offset,
+                                  saved_old + failed_op.swap_or_add);
+                }
                 if (atomic_old_out != nullptr) *atomic_old_out = saved_old;
                 if (failed_op.local_buf != nullptr) {
                     std::memcpy(failed_op.local_buf, &saved_old, sizeof(uint64_t));
                 }
                 if (executed_tier_out != nullptr) *executed_tier_out = active_tier_.load();
+                *completed_out = true;
                 return Status::Ok();
             }
 
-            stat_pre_failure_retransmits_.fetch_add(1);
-        } else {
-            InflightRecord rec{};
-            rec.active = true;
-            rec.slot = slot;
-            rec.time_stamp = ts;
-            rec.op = failed_op;
-            uint64_t saved_old = 0;
-            if (InflightTracker::Classify(rec, remote_log.data(), remote_log.size(), &saved_old) ==
-                FailureClass::kPostFailure) {
-                stat_post_failure_skipped_.fetch_add(1);
-                if (failed_op.op == OpType::kCas || failed_op.op == OpType::kFaa) {
-                    if (atomic_old_out != nullptr) *atomic_old_out = saved_old;
-                    if (failed_op.local_buf != nullptr) {
-                        std::memcpy(failed_op.local_buf, &saved_old, sizeof(uint64_t));
-                    }
-                }
-                if (executed_tier_out != nullptr) *executed_tier_out = active_tier_.load();
-                return Status::Ok();
-            }
-            stat_pre_failure_retransmits_.fetch_add(1);
+            return Status::Ok();
         }
+
+        InflightRecord rec{};
+        rec.active = true;
+        rec.slot = slot;
+        rec.time_stamp = ts;
+        rec.op = failed_op;
+        uint64_t saved_old = 0;
+        if (InflightTracker::Classify(rec, remote_log.data(), remote_log.size(), &saved_old) ==
+            FailureClass::kPostFailure) {
+            stat_post_failure_skipped_.fetch_add(1);
+            if (failed_op.op == OpType::kCas || failed_op.op == OpType::kFaa) {
+                if (atomic_old_out != nullptr) *atomic_old_out = saved_old;
+                if (failed_op.local_buf != nullptr) {
+                    std::memcpy(failed_op.local_buf, &saved_old, sizeof(uint64_t));
+                }
+            }
+            if (executed_tier_out != nullptr) *executed_tier_out = active_tier_.load();
+            *completed_out = true;
+            return Status::Ok();
+        }
+        return Status::Ok();
+    };
+
+    // Step 2: R-AID Failure-Type-Aware Exactly-Once Recovery over the new active route!
+    if (track_log && !blind_mode) {
+        bool already_done = false;
+        Status rec_check = reconcile_logged_op(&already_done);
+        if (!rec_check.ok()) {
+            return rec_check;
+        }
+        if (already_done) {
+            return Status::Ok();
+        }
+        stat_pre_failure_retransmits_.fetch_add(1);
     } else if (track_log && blind_mode) {
         stat_pre_failure_retransmits_.fetch_add(1);
     }
 
-    // Step 3: Safe Pre-Failure Replay on the new route!
+    // Step 3: Safe Pre-Failure Replay on the new route (with secondary-fault reconciliation)!
+    const uint64_t replay_again_deadline =
+        SteadyUs() +
+        static_cast<uint64_t>(std::max<uint32_t>(node_->config_.health.op_timeout_ms, 500u)) *
+            3000ull;
+
     TransportTier new_tier = TransportTier::kNone;
     PathId new_path{};
+    uint64_t new_ep = 0;
     std::shared_ptr<RcRouteInstance> new_rc;
     {
         std::lock_guard<std::mutex> rlock(route_mu_);
         new_tier = active_tier_.load();
         new_path = active_path_;
+        new_ep = path_epoch_.load();
         new_rc = active_rc_;
     }
 
     if (new_tier == TransportTier::kRdmaRc && new_rc) {
-        Status rep_st =
-            ExecuteRdmaOnce(new_rc, failed_op, slot, ts, cas_uid, track_log, atomic_old_out);
+        Status rep_st;
+        while (true) {
+            rep_st = ExecuteRdmaOnce(new_rc, failed_op, slot, ts, cas_uid, track_log,
+                                     atomic_old_out, &faa_claimed_base, &faa_has_claimed_base);
+            if (rep_st.code() == StatusCode::kAgain && SteadyUs() < replay_again_deadline) {
+                std::this_thread::sleep_for(std::chrono::microseconds(15));
+                std::lock_guard<std::mutex> rlock(route_mu_);
+                new_tier = active_tier_.load();
+                new_path = active_path_;
+                new_ep = path_epoch_.load();
+                new_rc = active_rc_;
+                if (new_tier != TransportTier::kRdmaRc || !new_rc) break;
+                continue;
+            }
+            break;
+        }
         if (rep_st.ok()) {
             stat_ops_rdma_rc_.fetch_add(1);
             if (executed_tier_out != nullptr) *executed_tier_out = TransportTier::kRdmaRc;
             return Status::Ok();
         }
+        if (rep_st.code() != StatusCode::kAgain) {
+            // Secondary fault while replaying on `new_rc`: fence & reconcile before falling back!
+            (void)node_->SwitchSingleQueue(shared_from_this(), new_ep,
+                                           "rc_replay_err:" + rep_st.ToString(),
+                                           /*fence_remote_explicitly=*/true);
+            if (node_ != nullptr && peer_) {
+                node_->FenceRemoteQueueEpoch(peer_->peer_node_id, queue_id_, new_ep);
+            }
+            if (track_log && !blind_mode) {
+                bool done2 = false;
+                Status r2 = reconcile_logged_op(&done2);
+                if (!r2.ok()) return r2;
+                if (done2) return Status::Ok();
+            }
+        }
     } else if (new_tier == TransportTier::kRdmaDc && new_path.valid()) {
-        Status rep_st =
-            ExecuteDcOnce(new_path, failed_op, slot, ts, cas_uid, track_log, atomic_old_out);
+        Status rep_st;
+        while (true) {
+            rep_st = ExecuteDcOnce(new_path, failed_op, slot, ts, cas_uid, track_log,
+                                   atomic_old_out, &faa_claimed_base, &faa_has_claimed_base);
+            if (rep_st.code() == StatusCode::kAgain && SteadyUs() < replay_again_deadline) {
+                std::this_thread::sleep_for(std::chrono::microseconds(15));
+                std::lock_guard<std::mutex> rlock(route_mu_);
+                new_tier = active_tier_.load();
+                new_path = active_path_;
+                if (new_tier != TransportTier::kRdmaDc || !new_path.valid()) break;
+                continue;
+            }
+            break;
+        }
         if (rep_st.ok()) {
             stat_ops_rdma_dc_.fetch_add(1);
             if (executed_tier_out != nullptr) *executed_tier_out = TransportTier::kRdmaDc;
             return Status::Ok();
         }
-        // Secondary fault while replaying on DCQP: if another path or TCP is available, switch!
+        // Secondary fault while replaying on DCQP: switch and reconcile before replaying!
         Status sw2 = node_->SwitchSingleQueue(shared_from_this(), path_epoch_.load(),
                                               "dc_replay_err:" + rep_st.ToString(),
                                               /*fence_remote_explicitly=*/false);
+        if (track_log && !blind_mode) {
+            bool done2 = false;
+            Status r2 = reconcile_logged_op(&done2);
+            if (!r2.ok()) return r2;
+            if (done2) return Status::Ok();
+        }
         if (sw2.ok() && active_tier_.load() == TransportTier::kRdmaDc) {
             PathId p2 = CurrentPath();
-            if (ExecuteDcOnce(p2, failed_op, slot, ts, cas_uid, track_log, atomic_old_out).ok()) {
+            Status rep2;
+            while (true) {
+                rep2 = ExecuteDcOnce(p2, failed_op, slot, ts, cas_uid, track_log, atomic_old_out,
+                                     &faa_claimed_base, &faa_has_claimed_base);
+                if (rep2.code() == StatusCode::kAgain && SteadyUs() < replay_again_deadline) {
+                    std::this_thread::sleep_for(std::chrono::microseconds(15));
+                    p2 = CurrentPath();
+                    if (active_tier_.load() != TransportTier::kRdmaDc || !p2.valid()) break;
+                    continue;
+                }
+                break;
+            }
+            if (rep2.ok()) {
                 stat_ops_rdma_dc_.fetch_add(1);
                 if (executed_tier_out != nullptr) *executed_tier_out = TransportTier::kRdmaDc;
                 return Status::Ok();
+            }
+            if (track_log && !blind_mode) {
+                bool done3 = false;
+                Status r3 = reconcile_logged_op(&done3);
+                if (!r3.ok()) return r3;
+                if (done3) return Status::Ok();
             }
         }
     }
@@ -2011,9 +2610,15 @@ Status LogicalQueue::ExecuteAsyncSlotOnCurrentRoute(const void* slot_ptr) {
         }
     } else if (ws.orig_opcode == IBV_WR_ATOMIC_FETCH_AND_ADD) {
         op.op = OpType::kFaa;
-        op.semantics = OpSemantics::kIdempotent;
         op.local_buf = ws.local_addr;
         op.swap_or_add = ws.compare_val;
+        if (chain_faa_mode_.load(std::memory_order_acquire) == FaaMode::kCasExactlyOnce ||
+            CasFaaForced() || SlowTwoPhaseCasForced()) {
+            op.semantics = OpSemantics::kExactlyOnce;
+            uint64_t old_val = 0;
+            return Execute(op, &old_val, nullptr);
+        }
+        op.semantics = OpSemantics::kIdempotent;
     } else {
         return Status::NotSupported("Unsupported opcode in ExecuteAsyncSlotOnCurrentRoute");
     }
@@ -2210,8 +2815,7 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
         const auto& ws = st->slots[s & (AsyncChainState::kSlotCap - 1)];
         if (ws.seq == s && ws.active &&
             (ws.orig_opcode == IBV_WR_RDMA_WRITE ||
-             ws.orig_opcode == IBV_WR_RDMA_WRITE_WITH_IMM ||
-             ws.orig_opcode == IBV_WR_ATOMIC_FETCH_AND_ADD)) {
+             ws.orig_opcode == IBV_WR_RDMA_WRITE_WITH_IMM)) {
             has_uncompleted_writes = true;
             break;
         }
@@ -2254,8 +2858,7 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
             }
             ++n_correct;
         } else if (ws.orig_opcode == IBV_WR_RDMA_WRITE ||
-                   ws.orig_opcode == IBV_WR_RDMA_WRITE_WITH_IMM ||
-                   ws.orig_opcode == IBV_WR_ATOMIC_FETCH_AND_ADD) {
+                   ws.orig_opcode == IBV_WR_RDMA_WRITE_WITH_IMM) {
             const bool logged = (ws.slot < remote_log.size() &&
                                  remote_log[ws.slot].finished != 0 &&
                                  remote_log[ws.slot].time_stamp == ws.ts);
@@ -2275,6 +2878,17 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
                     break;
                 }
             }
+        } else if (ws.orig_opcode == IBV_WR_ATOMIC_FETCH_AND_ADD) {
+            // Raw hardware FETCH_AND_ADD WRs in `FaaMode::kBlindRetransmit` replay blindly
+            // (`FaaMode::kCasExactlyOnce` executes synchronously via `sync_prefix_len` ->
+            // 2-phase UID-CAS `Execute` and never enters `st->slots` uncompleted).
+            stat_pre_failure_retransmits_.fetch_add(1, std::memory_order_relaxed);
+            Status fst = ExecuteAsyncSlotOnCurrentRoute(&ws);
+            if (!fst.ok()) {
+                final_st = fst;
+                break;
+            }
+            ++n_correct;
         } else if (ws.orig_opcode == IBV_WR_ATOMIC_CMP_AND_SWP) {
             uint64_t observed = 0;
             Status obs_st = ReadRemoteU64(ws.region_id, ws.remote_offset, &observed);
@@ -2376,10 +2990,15 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
     AsyncChainState* st = EnsureAsyncChainState();
     std::lock_guard<FastSpinLock> clk(st->mu);
 
-    // Count chain depth first; detect any 2-phase CAS (`RAID_SLOW_PATH=1` or non-unique `cmp == swap`)
-    // or cross-tier atomic serialization (`peer_->tcp_mode_active`).
+    // Count chain depth first; detect any 2-phase CAS (`RAID_SLOW_PATH=1` or non-unique `cmp == swap`),
+    // CAS-based Exactly-Once FAA (`chain_faa_mode_ == kCasExactlyOnce`), or cross-tier atomic
+    // serialization (`peer_->tcp_mode_active`).
     const bool tcp_atomic_guard =
-        peer_ && peer_->tcp_mode_active.load(std::memory_order_acquire);
+        peer_ && (peer_->tcp_mode_active.load(std::memory_order_acquire) ||
+                  peer_->multi_remote_hca_active.load(std::memory_order_acquire));
+    const bool force_cas_faa =
+        (chain_faa_mode_.load(std::memory_order_acquire) == FaaMode::kCasExactlyOnce) ||
+        CasFaaForced() || SlowTwoPhaseCasForced();
     size_t chain_len = 0;
     size_t sync_prefix_len = 0;
     for (ibv_send_wr* p = wr_chain; p != nullptr; p = p->next) {
@@ -2392,7 +3011,8 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             (SlowTwoPhaseCasForced() || p->wr.atomic.compare_add == p->wr.atomic.swap ||
              tcp_atomic_guard)) {
             sync_prefix_len = chain_len;
-        } else if (tcp_atomic_guard && p->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD) {
+        } else if (p->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD &&
+                   (force_cas_faa || tcp_atomic_guard)) {
             sync_prefix_len = chain_len;
         }
         if (chain_len > 128) {
@@ -2528,7 +3148,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             const uint64_t dummy_seq = st->tail_seq++;
             tmp.seq = dummy_seq;
             tmp.slot = static_cast<uint16_t>(dummy_seq & (AsyncChainState::kSlotCap - 1));
-            tmp.ts = static_cast<uint16_t>(((dummy_seq >> 10) % 65534u) + 1u);
+            tmp.ts = static_cast<uint16_t>(((dummy_seq >> 10) % 0x3FFFu) + 1u);
             tmp.orig_opcode = p->opcode;
             tmp.local_addr = reinterpret_cast<void*>(p->sg_list[0].addr);
             tmp.length = p->sg_list[0].length;
@@ -2636,7 +3256,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
             auto& ws = st->slots[cur_seq & (AsyncChainState::kSlotCap - 1)];
             ws.seq = cur_seq;
             ws.slot = static_cast<uint16_t>(cur_seq & (AsyncChainState::kSlotCap - 1));
-            ws.ts = static_cast<uint16_t>(((cur_seq >> 10) % 65534u) + 1u);
+            ws.ts = static_cast<uint16_t>(((cur_seq >> 10) % 0x3FFFu) + 1u);
             ws.orig_opcode = p->opcode;
             ws.local_addr = reinterpret_cast<void*>(p->sg_list[0].addr);
             ws.length = p->sg_list[0].length;
@@ -2744,26 +3364,6 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
                 hw_wr.wr.atomic.remote_addr = raw_raddr;
                 hw_wr.wr.atomic.rkey = rkey;
                 hw_wr.wr.atomic.compare_add = ws.compare_val;
-
-                if (!remote_log_queried) {
-                    has_remote_log =
-                        GetRemoteLogAccess(remote_nic, &remote_log_base, &remote_log_rkey);
-                    remote_log_queried = true;
-                }
-                if (has_remote_log && !blind_mode) {
-                    auto& waux = *ws.witness_ptr;
-                    waux.log_slot.time_stamp = ws.ts;
-                    waux.log_wr.wr_id = 0;
-                    waux.log_wr.next = nullptr;
-                    waux.log_wr.send_flags = IBV_SEND_INLINE;
-                    waux.log_wr.wr.rdma.remote_addr =
-                        remote_log_base +
-                        static_cast<uint64_t>(ws.slot) * sizeof(CompletionLogSlot);
-                    waux.log_wr.wr.rdma.rkey = remote_log_rkey;
-                    hw_wr.next = &waux.log_wr;
-                    slot_tail = &waux.log_wr;
-                    ++hw_wr_count;
-                }
             } else {
                 if (bad_wr_out != nullptr) *bad_wr_out = p;
                 return Status::NotSupported("Unsupported opcode in PostSendChain");
@@ -2883,7 +3483,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
         const uint64_t dummy_seq = st->tail_seq++;
         tmp.seq = dummy_seq;
         tmp.slot = static_cast<uint16_t>(dummy_seq & (AsyncChainState::kSlotCap - 1));
-        tmp.ts = static_cast<uint16_t>(((dummy_seq >> 10) % 65534u) + 1u);
+        tmp.ts = static_cast<uint16_t>(((dummy_seq >> 10) % 0x3FFFu) + 1u);
         tmp.orig_opcode = p->opcode;
         tmp.local_addr = reinterpret_cast<void*>(p->sg_list[0].addr);
         tmp.length = p->sg_list[0].length;

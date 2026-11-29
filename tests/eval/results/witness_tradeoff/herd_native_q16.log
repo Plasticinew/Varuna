@@ -1,0 +1,2 @@
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+SCALE system=herd_native imm_shards=0 qps=16 depth=16 inflight=256 mops=19.1815 kops=19181.45 p50_ns=13225 p99_ns=14247

@@ -108,6 +108,18 @@ public:
                                   uint64_t* observed_old_out,
                                   uint32_t timeout_ms) = 0;
 
+    // One-sided 64-bit Atomic Fetch-And-Add over a pooled DCI targeting `(peer_id, path)`.
+    virtual Status FetchAndAdd(NodeId peer_id,
+                               PathId path,
+                               uint64_t flow_key,
+                               void* result_local_addr,
+                               uint32_t result_lkey,
+                               uint64_t remote_addr,
+                               uint32_t rkey,
+                               uint64_t add_val,
+                               uint64_t* observed_old_out,
+                               uint32_t timeout_ms) = 0;
+
     virtual void Shutdown() = 0;
 };
 

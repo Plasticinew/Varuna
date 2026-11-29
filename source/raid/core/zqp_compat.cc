@@ -334,7 +334,8 @@ int ZqpCompatQueue::FAA(void* local_addr,
                         uint32_t /*lkey*/,
                         uint64_t add_val,
                         void* remote_addr,
-                        uint32_t /*rkey*/) {
+                        uint32_t /*rkey*/,
+                        FaaMode mode) {
     if (local_addr == nullptr) {
         return -1;
     }
@@ -344,7 +345,7 @@ int ZqpCompatQueue::FAA(void* local_addr,
         return -1;
     }
     uint64_t old_val = 0;
-    if (!queue_->FetchAndAdd(&old_val, off, add_val, reg).ok()) {
+    if (!queue_->FetchAndAdd(&old_val, off, add_val, mode, reg).ok()) {
         return -1;
     }
     std::memcpy(local_addr, &old_val, sizeof(uint64_t));
@@ -431,6 +432,35 @@ int ZqpCompatQueue::CASAsync(void* local_addr,
         }
         uint64_t old_val = 0;
         if (!queue_->CompareAndSwap(&old_val, off, expected, new_val, reg).ok()) {
+            return -1;
+        }
+        std::memcpy(local_addr, &old_val, sizeof(uint64_t));
+        return 0;
+    });
+    if (wr_ids != nullptr) {
+        wr_ids->push_back(id);
+    }
+    return 0;
+}
+
+int ZqpCompatQueue::FAAAsync(void* local_addr,
+                             uint32_t /*lkey*/,
+                             uint64_t add_val,
+                             void* remote_addr,
+                             uint32_t /*rkey*/,
+                             std::vector<uint64_t>* wr_ids,
+                             FaaMode mode) {
+    if (local_addr == nullptr) {
+        return -1;
+    }
+    const uint64_t id = SubmitAsync([this, local_addr, add_val, remote_addr, mode]() {
+        RegId reg = 0;
+        uint64_t off = 0;
+        if (!Resolve(remote_addr, sizeof(uint64_t), &reg, &off)) {
+            return -1;
+        }
+        uint64_t old_val = 0;
+        if (!queue_->FetchAndAdd(&old_val, off, add_val, mode, reg).ok()) {
             return -1;
         }
         std::memcpy(local_addr, &old_val, sizeof(uint64_t));

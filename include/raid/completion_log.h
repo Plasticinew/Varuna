@@ -30,6 +30,28 @@ inline uint16_t UnpackImmSlot(uint32_t imm) {
     return static_cast<uint16_t>(imm & 0xFFFFu);
 }
 
+// 64-bit unique claim marker for 2-phase Exactly-Once CAS and CAS-based FAA:
+//   [63:46] (18 bits): Magic tag 0x2DF96 (top nibble 0xB -> bit 63 = 1, avoids 0x0000.. & 0xFFFF..)
+//   [45:38] ( 8 bits): Initiator node_id & 0xFF
+//   [37:26] (12 bits): Hash of queue_id
+//   [25:12] (14 bits): Non-zero 14-bit timestamp (1..16383)
+//   [11: 0] (12 bits): Completion log slot index (0..4095)
+constexpr uint64_t kCasUidPrefixMask = 0xFFFFC00000000000ULL;
+constexpr uint64_t kCasUidPrefixVal = 0xB7E5800000000000ULL;
+
+inline uint64_t MakeCasUid(uint32_t node_id, uint64_t queue_id, uint16_t slot, uint16_t ts) {
+    const uint64_t qhash = ((queue_id * 0x9e3779b97f4a7c15ull) >> 52) & 0xFFFu;
+    const uint64_t nid = static_cast<uint64_t>(node_id & 0xFFu);
+    return kCasUidPrefixVal | (nid << 38) | (qhash << 26) |
+           (static_cast<uint64_t>(ts & 0x3FFFu) << 12) |
+           static_cast<uint64_t>(slot & 0xFFFu);
+}
+
+inline bool IsCasUid(uint64_t val) {
+    return (val & kCasUidPrefixMask) == kCasUidPrefixVal &&
+           (((val >> 12) & 0x3FFFu) != 0);
+}
+
 // Responder-side completion log slot (shared by RDMA WRITE_WITH_IMM worker and TCP RMA worker).
 // Fixed 16-byte POD layout so it can be directly RDMA-read or TCP-read during recovery.
 struct CompletionLogSlot {

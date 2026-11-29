@@ -66,6 +66,7 @@ struct DciInstance {
     ibv_qp* qp = nullptr;
     ibv_qp_ex* qp_ex = nullptr;
     mlx5dv_qp_ex* dv_qp_ex = nullptr;
+    bool supports_faa = false;
     uint64_t next_wr_id = 1;
 
     ~DciInstance() { DestroyLocked(); }
@@ -105,7 +106,8 @@ struct DciInstance {
         init_attr.sq_sig_all = 0;
         init_attr.comp_mask = IBV_QP_INIT_ATTR_SEND_OPS_FLAGS | IBV_QP_INIT_ATTR_PD;
         init_attr.send_ops_flags = IBV_QP_EX_WITH_SEND | IBV_QP_EX_WITH_RDMA_READ |
-                                   IBV_QP_EX_WITH_RDMA_WRITE | IBV_QP_EX_WITH_ATOMIC_CMP_AND_SWP;
+                                   IBV_QP_EX_WITH_RDMA_WRITE | IBV_QP_EX_WITH_ATOMIC_CMP_AND_SWP |
+                                   IBV_QP_EX_WITH_ATOMIC_FETCH_AND_ADD;
 
         mlx5dv_qp_init_attr dv_attr{};
         dv_attr.comp_mask =
@@ -113,7 +115,13 @@ struct DciInstance {
         dv_attr.create_flags = MLX5DV_QP_CREATE_DISABLE_SCATTER_TO_CQE;
         dv_attr.dc_init_attr.dc_type = MLX5DV_DCTYPE_DCI;
 
+        supports_faa = true;
         qp = mlx5dv_create_qp(ctx, &init_attr, &dv_attr);
+        if (qp == nullptr) {
+            supports_faa = false;
+            init_attr.send_ops_flags &= ~static_cast<uint64_t>(IBV_QP_EX_WITH_ATOMIC_FETCH_AND_ADD);
+            qp = mlx5dv_create_qp(ctx, &init_attr, &dv_attr);
+        }
         if (qp == nullptr) {
             const int err = errno;
             DestroyLocked();
@@ -702,6 +710,60 @@ public:
         if (rc != 0) {
             (void)dci->CreateOrRecreateLocked();
             return Status::TransportError("DCQP CAS ibv_wr_complete failed: " +
+                                          std::string(std::strerror(rc)));
+        }
+
+        Status pst = dci->PollExpectedLocked(wr_id, timeout_ms);
+        if (!pst.ok()) {
+            return pst;
+        }
+        if (observed_old_out != nullptr) {
+            *observed_old_out = *res_u64;
+        }
+        return Status::Ok();
+    }
+
+    Status FetchAndAdd(NodeId peer_id,
+                       PathId path,
+                       uint64_t flow_key,
+                       void* result_local_addr,
+                       uint32_t result_lkey,
+                       uint64_t remote_addr,
+                       uint32_t rkey,
+                       uint64_t add_val,
+                       uint64_t* observed_old_out,
+                       uint32_t timeout_ms) override {
+        DciInstance* dci = nullptr;
+        std::shared_ptr<DcTargetHandle> target;
+        Status lst = LookupDciAndTarget(peer_id, path, flow_key, &dci, &target);
+        if (!lst.ok()) {
+            return lst;
+        }
+
+        std::lock_guard<std::mutex> dlk(dci->mu);
+        if (dci->qp_ex == nullptr || dci->dv_qp_ex == nullptr) {
+            Status rst = dci->CreateOrRecreateLocked();
+            if (!rst.ok()) return rst;
+        }
+        if (!dci->supports_faa) {
+            return Status::NotSupported("DCI hardware does not support IBV_QP_EX_WITH_ATOMIC_FETCH_AND_ADD");
+        }
+
+        auto* res_u64 = static_cast<uint64_t*>(result_local_addr);
+        *res_u64 = 0;
+
+        const uint64_t wr_id = dci->next_wr_id++;
+        ibv_wr_start(dci->qp_ex);
+        dci->qp_ex->wr_id = wr_id;
+        dci->qp_ex->wr_flags = IBV_SEND_SIGNALED;
+        ibv_wr_atomic_fetch_add(dci->qp_ex, rkey, remote_addr, add_val);
+        ibv_wr_set_sge(dci->qp_ex, result_lkey, reinterpret_cast<uintptr_t>(res_u64),
+                       sizeof(uint64_t));
+        mlx5dv_wr_set_dc_addr(dci->dv_qp_ex, target->ah, target->dct_num, kRaidDcAccessKey);
+        const int rc = ibv_wr_complete(dci->qp_ex);
+        if (rc != 0) {
+            (void)dci->CreateOrRecreateLocked();
+            return Status::TransportError("DCQP FAA ibv_wr_complete failed: " +
                                           std::string(std::strerror(rc)));
         }
 

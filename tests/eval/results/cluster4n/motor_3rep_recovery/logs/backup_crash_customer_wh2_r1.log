@@ -1,0 +1,12 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 1600 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0msleeping 0.2 seconds...
+backup crashes!
+[33m[recovery.cc:58] Thread: 1 recovers backup of table: 2, primary MN: 2, new backup MN: 0
+[0m[33m[recovery.cc:75] Total time consumption (us): 105766

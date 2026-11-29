@@ -1,0 +1,4 @@
+policy,qps,steady_gbps,degraded_gbps,recovered_gbps,sw_failover,sw_rebalance,sw_p50_us,sw_max_us,total_ops,errors
+hash,16,46.226,23.141,23.142,5,0,17716.00,18303.00,328507,0
+prefer,16,23.137,23.141,23.140,16,0,44848.00,52530.00,262292,0
+strict,16,46.238,23.141,23.140,8,0,25809.00,27061.00,327844,0

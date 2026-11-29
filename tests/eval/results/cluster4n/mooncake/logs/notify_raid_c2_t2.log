@@ -1,0 +1,1 @@
+NOTIFY_CLIENT protocol=raid total=64 submit_ok=64 completed=64 failed=0

@@ -36,6 +36,13 @@ public:
     LogicalQueue* underlying() const { return queue_.get(); }
     Node* node() const { return node_; }
 
+    void SetFaaMode(FaaMode mode) {
+        if (queue_) queue_->SetFaaMode(mode);
+    }
+    FaaMode GetFaaMode() const {
+        return queue_ ? queue_->GetFaaMode() : FaaMode::kCasExactlyOnce;
+    }
+
     // Equivalent to `zQP_RPC_GetAddr`: returns base virtual address and rkey[0] of peer's region.
     bool GetRemoteBaseAddr(uint64_t* addr_out, uint32_t* rkey_out) const;
 
@@ -47,7 +54,12 @@ public:
     //   - Caller stores `expected` in `*static_cast<uint64_t*>(local_addr)` before calling `CAS`.
     //   - Upon return (0), `*static_cast<uint64_t*>(local_addr)` is overwritten with `old_val`.
     int CAS(void* local_addr, uint32_t lkey, uint64_t new_val, void* remote_addr, uint32_t rkey);
-    int FAA(void* local_addr, uint32_t lkey, uint64_t add_val, void* remote_addr, uint32_t rkey);
+    int FAA(void* local_addr,
+            uint32_t lkey,
+            uint64_t add_val,
+            void* remote_addr,
+            uint32_t rkey,
+            FaaMode mode = FaaMode::kCasExactlyOnce);
 
     // Coroutine-friendly async wrappers compatible with Motor/HERD `wr_ids` polling.
     int ReadAsync(void* local_addr,
@@ -70,6 +82,14 @@ public:
                  void* remote_addr,
                  uint32_t rkey,
                  std::vector<uint64_t>* wr_ids);
+
+    int FAAAsync(void* local_addr,
+                 uint32_t lkey,
+                 uint64_t add_val,
+                 void* remote_addr,
+                 uint32_t rkey,
+                 std::vector<uint64_t>* wr_ids,
+                 FaaMode mode = FaaMode::kCasExactlyOnce);
 
     int PollCompletion(uint64_t wr_id);
     int PollCompletion(std::vector<uint64_t>* wr_ids);
@@ -130,6 +150,36 @@ inline int z_CAS(ZqpCompatQueue* qp,
     return qp ? qp->CAS(local_addr, lkey, new_val, remote_addr, rkey) : -1;
 }
 
+inline int z_FAA(ZqpCompatQueue* qp,
+                 void* local_addr,
+                 uint32_t lkey,
+                 uint64_t add_val,
+                 void* remote_addr,
+                 uint32_t rkey,
+                 FaaMode mode = FaaMode::kCasExactlyOnce) {
+    return qp ? qp->FAA(local_addr, lkey, add_val, remote_addr, rkey, mode) : -1;
+}
+
+inline int z_FAA_blind(ZqpCompatQueue* qp,
+                       void* local_addr,
+                       uint32_t lkey,
+                       uint64_t add_val,
+                       void* remote_addr,
+                       uint32_t rkey) {
+    return qp ? qp->FAA(local_addr, lkey, add_val, remote_addr, rkey, FaaMode::kBlindRetransmit)
+              : -1;
+}
+
+inline int z_FAA_cas(ZqpCompatQueue* qp,
+                     void* local_addr,
+                     uint32_t lkey,
+                     uint64_t add_val,
+                     void* remote_addr,
+                     uint32_t rkey) {
+    return qp ? qp->FAA(local_addr, lkey, add_val, remote_addr, rkey, FaaMode::kCasExactlyOnce)
+              : -1;
+}
+
 inline int z_read_async(ZqpCompatQueue* qp,
                         void* local_addr,
                         uint32_t lkey,
@@ -158,6 +208,17 @@ inline int z_CAS_async(ZqpCompatQueue* qp,
                        uint32_t rkey,
                        std::vector<uint64_t>* wr_ids) {
     return qp ? qp->CASAsync(local_addr, lkey, new_val, remote_addr, rkey, wr_ids) : -1;
+}
+
+inline int z_FAA_async(ZqpCompatQueue* qp,
+                       void* local_addr,
+                       uint32_t lkey,
+                       uint64_t add_val,
+                       void* remote_addr,
+                       uint32_t rkey,
+                       std::vector<uint64_t>* wr_ids,
+                       FaaMode mode = FaaMode::kCasExactlyOnce) {
+    return qp ? qp->FAAAsync(local_addr, lkey, add_val, remote_addr, rkey, wr_ids, mode) : -1;
 }
 
 inline int z_poll_completion(ZqpCompatQueue* qp, uint64_t wr_id) {

@@ -58,6 +58,17 @@ enum class OpSemantics : uint8_t {
     kExactlyOnce = 1,  // Protected by R-AID completion log; splits pre-failure vs post-failure.
 };
 
+// Execution & fault-recovery mode for one-sided Fetch-And-Add (FAA).
+enum class FaaMode : uint8_t {
+    kBlindRetransmit = 0,  // One-sided native hardware FETCH_AND_ADD; blindly replayed on failover.
+    kCasExactlyOnce = 1,   // One-sided 2-phase UID-CAS + witness log; strictly never double-applied.
+};
+
+inline constexpr OpSemantics ToOpSemantics(FaaMode mode) {
+    return mode == FaaMode::kBlindRetransmit ? OpSemantics::kIdempotent
+                                             : OpSemantics::kExactlyOnce;
+}
+
 enum class OpType : uint8_t {
     kRead = 0,
     kWrite = 1,

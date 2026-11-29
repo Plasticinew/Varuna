@@ -71,8 +71,9 @@ struct NodeConfig {
     bool enable_recovery_telemetry = false;  // Emit EVENT / RECOVERY_STAT lines for eval parsers.
     uint8_t rc_ack_timeout = 14;  // 4.096 us << 14 ≈ 67 ms (fast fallback for silent blackholes).
     uint32_t nic_poll_ms = 10;    // Fast local NIC state poll + ibv_async_event + Netlink.
-    uint32_t imm_cq_shards_per_nic = 4;  // Sharded inbound WRITE_WITH_IMM CQs & workers per NIC (env: RAID_IMM_SHARDS).
+    uint32_t imm_cq_shards_per_nic = 4;  // Sharded inbound WRITE_WITH_IMM CQs & workers per NIC (env: RAID_IMM_SHARDS; 0 disables workers for pure OneSidedWitness).
     bool pin_imm_workers = false;        // Optional explicit sysfs CPU pinning (env: RAID_PIN_IMM=1).
+    bool disable_imm_workers = false;    // Pure one-sided witness responder mode: 0 ImmCqWorker threads, 0% responder CPU (env: RAID_IMM_SHARDS=0 or RAID_ONESIDED_WITNESS=1).
     std::shared_ptr<ServerRegionTable> external_tcp_regions;  // Optional shared region table.
 };
 
@@ -137,6 +138,11 @@ public:
     TransportPolicy GetTransportPolicy() const { return policy_.load(); }
     void SetBlindRetransmit(bool enabled) { blind_retransmit_.store(enabled); }
     bool BlindRetransmit() const { return blind_retransmit_.load(); }
+    void SetFaaMode(FaaMode mode) {
+        default_faa_mode_.store(mode, std::memory_order_release);
+        chain_faa_mode_.store(mode, std::memory_order_release);
+    }
+    FaaMode GetFaaMode() const { return default_faa_mode_.load(std::memory_order_acquire); }
     void SetRecoveryTelemetry(bool enabled) { recovery_telemetry_.store(enabled); }
     bool RecoveryTelemetry() const { return recovery_telemetry_.load(); }
     void SetOneSidedWitness(bool enabled) { onesided_witness_.store(enabled); }
@@ -160,10 +166,42 @@ public:
                           uint64_t desired,
                           RegId region_id = 0);
 
+    // One-sided Fetch-And-Add supporting two fault-recovery modes:
+    //   1) FaaMode::kBlindRetransmit (OpSemantics::kIdempotent):
+    //      1-RTT native hardware FETCH_AND_ADD; blindly replayed on failover.
+    //   2) FaaMode::kCasExactlyOnce (OpSemantics::kExactlyOnce, default):
+    //      One-sided 2-phase UID-CAS + witness log; strictly never double-applied on failover.
     Status FetchAndAdd(uint64_t* old_val,
                        uint64_t remote_offset,
                        uint64_t add_val,
                        RegId region_id = 0);
+    Status FetchAndAdd(uint64_t* old_val,
+                       uint64_t remote_offset,
+                       uint64_t add_val,
+                       RegId region_id,
+                       OpSemantics semantics);
+    Status FetchAndAdd(uint64_t* old_val,
+                       uint64_t remote_offset,
+                       uint64_t add_val,
+                       OpSemantics semantics,
+                       RegId region_id = 0);
+    Status FetchAndAdd(uint64_t* old_val,
+                       uint64_t remote_offset,
+                       uint64_t add_val,
+                       FaaMode mode,
+                       RegId region_id = 0);
+    Status FetchAndAddBlind(uint64_t* old_val,
+                            uint64_t remote_offset,
+                            uint64_t add_val,
+                            RegId region_id = 0) {
+        return FetchAndAdd(old_val, remote_offset, add_val, FaaMode::kBlindRetransmit, region_id);
+    }
+    Status FetchAndAddCas(uint64_t* old_val,
+                          uint64_t remote_offset,
+                          uint64_t add_val,
+                          RegId region_id = 0) {
+        return FetchAndAdd(old_val, remote_offset, add_val, FaaMode::kCasExactlyOnce, region_id);
+    }
 
     Status Execute(const OpDesc& op,
                    uint64_t* atomic_old_out = nullptr,
@@ -196,6 +234,18 @@ public:
     // hardware RC QP to IBV_QPS_ERR without advancing `path_epoch_`, so subsequent WRs flush on
     // hardware and trigger the full CQ-error -> SwitchSingleQueue -> selective replay pipeline.
     void InjectRcErrorForTest();
+
+    enum class FaaFaultPointForTest : uint8_t {
+        kNone = 0,
+        kBeforePhase1 = 1,             // Fail before Phase 1 (pre-failure).
+        kAfterPhase1BeforePhase2 = 2,  // Fail right after Phase 1 commits `cas_uid` (lost P1 ACK).
+        kAfterWitnessBeforePhase2 = 3, // Fail after `cas_uid` + witness log commit, before Phase 2.
+        kAfterPhase2LostAck = 4,       // Fail after Phase 2 commits (lost final ACK).
+        kBlindAfterExecLostAck = 5,    // Fail after native hardware FAA commits (lost ACK).
+    };
+    void InjectFaaFaultOnceForTest(FaaFaultPointForTest pt) {
+        test_faa_fault_.store(static_cast<uint8_t>(pt), std::memory_order_release);
+    }
 
 private:
     friend class Node;
@@ -294,7 +344,9 @@ private:
                            uint16_t ts,
                            uint64_t cas_uid,
                            bool track_log,
-                           uint64_t* atomic_old_out);
+                           uint64_t* atomic_old_out,
+                           uint64_t* faa_claimed_base_out = nullptr,
+                           bool* faa_has_claimed_base_out = nullptr);
 
     Status ExecuteDcOnce(PathId path,
                          const OpDesc& op,
@@ -302,7 +354,9 @@ private:
                          uint16_t ts,
                          uint64_t cas_uid,
                          bool track_log,
-                         uint64_t* atomic_old_out);
+                         uint64_t* atomic_old_out,
+                         uint64_t* faa_claimed_base_out = nullptr,
+                         bool* faa_has_claimed_base_out = nullptr);
 
     Status ExecuteTcpRmaOnce(const OpDesc& op,
                              uint32_t imm_tag,
@@ -318,7 +372,24 @@ private:
                             TransportTier failed_tier,
                             const Status& err,
                             uint64_t* atomic_old_out,
-                            TransportTier* executed_tier_out);
+                            TransportTier* executed_tier_out,
+                            uint64_t faa_claimed_base = 0,
+                            bool faa_has_claimed_base = false);
+
+    uint64_t LookupFaaHint(RegId reg_id, uint64_t offset) const noexcept {
+        const uint64_t k =
+            (static_cast<uint64_t>(reg_id) << 48) | (offset & 0x0000FFFFFFFFFFFFULL);
+        return (faa_hint_key_.load(std::memory_order_relaxed) == k)
+                   ? faa_hint_val_.load(std::memory_order_relaxed)
+                   : 0ULL;
+    }
+
+    void UpdateFaaHint(RegId reg_id, uint64_t offset, uint64_t next_val) noexcept {
+        const uint64_t k =
+            (static_cast<uint64_t>(reg_id) << 48) | (offset & 0x0000FFFFFFFFFFFFULL);
+        faa_hint_key_.store(k, std::memory_order_relaxed);
+        faa_hint_val_.store(next_val, std::memory_order_relaxed);
+    }
 
     Status ReadRemoteCompletionLog(std::vector<CompletionLogSlot>* out_slots);
     Status ReadRemoteU64(RegId region_id, uint64_t offset, uint64_t* val_out);
@@ -368,8 +439,13 @@ private:
 
     std::atomic<TransportPolicy> policy_{TransportPolicy::kAuto};
     std::atomic<bool> blind_retransmit_{false};
+    std::atomic<FaaMode> default_faa_mode_{FaaMode::kCasExactlyOnce};
+    std::atomic<FaaMode> chain_faa_mode_{FaaMode::kBlindRetransmit};
     std::atomic<bool> recovery_telemetry_{false};
     std::atomic<bool> onesided_witness_{false};
+    std::atomic<uint64_t> faa_hint_key_{~0ULL};
+    std::atomic<uint64_t> faa_hint_val_{0};
+    std::atomic<uint8_t> test_faa_fault_{0};
 
     std::unique_ptr<AsyncChainState> chain_state_;
 
@@ -422,7 +498,7 @@ public:
 
     NodeId node_id() const { return config_.node_id; }
     size_t LocalNicCount() const { return local_nics_.size(); }
-    uint32_t ImmCqShardsPerNic() const { return imm_shards_per_nic_; }
+    uint32_t ImmCqShardsPerNic() const { return imm_workers_enabled_ ? imm_shards_per_nic_ : 0u; }
     bool DcBridgeActive() const { return dc_plugin_ != nullptr; }
     std::vector<uint16_t> ControlBoundPorts() const;
     void UseEphemeralControlPorts();
@@ -596,6 +672,7 @@ private:
     // Cache-line-aligned `ImmRouteSlot` + single-threaded `ibv_cq_ex` enable lock-free/zero-copy
     // CQE demux across multiple cores without shared CQ spinlock contention or false sharing.
     uint32_t imm_shards_per_nic_ = 4;
+    bool imm_workers_enabled_ = true;
     std::vector<std::vector<std::unique_ptr<ImmCqShard>>> imm_shards_;
     std::vector<std::thread> imm_workers_;
     mutable std::mutex imm_routes_mu_;

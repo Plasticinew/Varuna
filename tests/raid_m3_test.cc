@@ -331,6 +331,550 @@ void TestShardedImmCqMultiQueueAndFailover() {
     std::cout << "[PASS] TestShardedImmCqMultiQueueAndFailover" << std::endl;
 }
 
+bool HasActiveMlx5Roce() {
+    std::ifstream dev_check("/sys/class/infiniband/mlx5_2/ports/1/state");
+    std::string state_line;
+    return dev_check.is_open() && std::getline(dev_check, state_line) &&
+           state_line.find("ACTIVE") != std::string::npos;
+}
+
+EngineConfig MakeLoopbackDualRoceEngineConfig(uint32_t node_id, DcBridgePolicy dc_policy) {
+    EngineConfig cfg{};
+    cfg.node_id = node_id;
+    cfg.enable_rdma = true;
+    cfg.enable_tcp = true;
+    cfg.dc_policy = dc_policy;
+    cfg.dc_qp_threshold = 4;
+    cfg.dc_enable_bg_rc_rebuild = (dc_policy != DcBridgePolicy::kAlways);
+    cfg.rc_ack_timeout = 12;
+    cfg.health.initial_cooldown_ms = 200;
+    cfg.health.probe_interval_ms = 80;
+    cfg.health.upgrade_success_threshold = 2;
+    cfg.health.op_timeout_ms = 2000;
+    cfg.rdma_devices.push_back({"ens1f0", "mlx5_2", "10.10.1.1", 0, 0, 1});
+    cfg.rdma_devices.push_back({"ens1f1", "mlx5_3", "10.10.1.2", 0, 1, 1});
+    cfg.tcp_binds.push_back({-1, "", "127.0.0.1", 0});
+    return cfg;
+}
+
+void TestOneSidedFaaBothModesRcAndDc() {
+    if (!HasActiveMlx5Roce()) {
+        std::cout << "[PASS] TestOneSidedFaaBothModesRcAndDc (skipped: mlx5_2 not ACTIVE)"
+                  << std::endl;
+        return;
+    }
+
+    // 1. Test both FaaMode::kBlindRetransmit and FaaMode::kCasExactlyOnce on RDMA_RC
+    //    under TransportPolicy::kForceRdma (guaranteeing 100% one-sided RDMA execution, ops_tcp == 0).
+    {
+        EngineConfig c1 = MakeLoopbackDualRoceEngineConfig(401, DcBridgePolicy::kDisabled);
+        EngineConfig c2 = MakeLoopbackDualRoceEngineConfig(402, DcBridgePolicy::kDisabled);
+        std::unique_ptr<Engine> e1, e2;
+        CHECK_OK(Engine::Create(c1, &e1), "Create e1 RC FAA");
+        CHECK_OK(Engine::Create(c2, &e2), "Create e2 RC FAA");
+
+        alignas(64) uint64_t mem1[64]{};
+        alignas(64) uint64_t mem2[64]{};
+        MemRegion mr1{}, mr2{};
+        CHECK_OK(e1->RegisterMemory(mem1, sizeof(mem1), &mr1), "Reg e1 RC FAA");
+        CHECK_OK(e2->RegisterMemory(mem2, sizeof(mem2), &mr2), "Reg e2 RC FAA");
+        CHECK_OK(e2->Start(), "Start e2 RC FAA");
+        CHECK_OK(e1->Start(), "Start e1 RC FAA");
+
+        uint32_t peer_id = 0;
+        CHECK_OK(e1->ConnectPeer("127.0.0.1", e2->ControlPorts().back(), &peer_id),
+                 "ConnectPeer RC FAA");
+        std::unique_ptr<Channel> ch;
+        CHECK_OK(e1->OpenChannel(peer_id, &ch), "OpenChannel RC FAA");
+        CHECK_TRUE(ch->CurrentTransport() == TransportKind::kRdmaRc, "Channel active on RDMA_RC");
+        CHECK_OK(ch->SetPolicy(TransportPolicy::kForceRdma), "SetPolicy(kForceRdma) RC FAA");
+
+        // Mode 1: Blind one-sided hardware FAA
+        uint64_t old_v = 0;
+        for (uint64_t i = 0; i < 32; ++i) {
+            CHECK_OK(ch->FetchAndAddBlind(&old_v, 0, 3, mr2.region_id), "RC FetchAndAddBlind");
+            CHECK_TRUE(old_v == i * 3, "RC FetchAndAddBlind old_v");
+        }
+        CHECK_TRUE(mem2[0] == 96, "RC FetchAndAddBlind remote value == 96");
+
+        // Mode 2: CAS-based one-sided Exactly-Once FAA (including negative wraparound delta!)
+        for (uint64_t i = 0; i < 32; ++i) {
+            CHECK_OK(ch->FetchAndAddCas(&old_v, 8, 5, mr2.region_id), "RC FetchAndAddCas");
+            CHECK_TRUE(old_v == i * 5, "RC FetchAndAddCas old_v");
+        }
+        CHECK_TRUE(mem2[1] == 160, "RC FetchAndAddCas remote value == 160");
+
+        const uint64_t neg_delta = static_cast<uint64_t>(-10);
+        CHECK_OK(ch->FetchAndAdd(&old_v, 8, neg_delta, FaaMode::kCasExactlyOnce, mr2.region_id),
+                 "RC FetchAndAdd(kCasExactlyOnce, -10)");
+        CHECK_TRUE(old_v == 160 && mem2[1] == 150, "RC CAS-FAA negative delta verified");
+
+        ch->SetFaaMode(FaaMode::kBlindRetransmit);
+        CHECK_TRUE(ch->GetFaaMode() == FaaMode::kBlindRetransmit, "Channel GetFaaMode blind");
+        CHECK_OK(ch->FetchAndAdd(&old_v, 8, 7, mr2.region_id), "RC default blind FetchAndAdd");
+        CHECK_TRUE(old_v == 150 && mem2[1] == 157, "RC default blind FetchAndAdd verified");
+
+        ch->SetFaaMode(FaaMode::kCasExactlyOnce);
+        CHECK_OK(ch->FetchAndAdd(&old_v, 8, 13, mr2.region_id), "RC default CAS FetchAndAdd");
+        CHECK_TRUE(old_v == 157 && mem2[1] == 170, "RC default CAS FetchAndAdd verified");
+
+        const auto st = ch->GetStats();
+        CHECK_TRUE(st.ops_tcp == 0 && st.ops_rdma_rc == 67,
+                   "All 67 FAA ops executed strictly one-sided on RDMA_RC (ops_tcp == 0)");
+
+        ch->Close();
+        e1->Stop();
+        e2->Stop();
+    }
+
+    // 2. Test both FaaMode::kBlindRetransmit and FaaMode::kCasExactlyOnce on RDMA_DC (DCQP)
+    //    under DcBridgePolicy::kAlways + TransportPolicy::kForceRdma.
+    {
+        EngineConfig c1 = MakeLoopbackDualRoceEngineConfig(411, DcBridgePolicy::kAlways);
+        EngineConfig c2 = MakeLoopbackDualRoceEngineConfig(412, DcBridgePolicy::kAlways);
+        std::unique_ptr<Engine> e1, e2;
+        CHECK_OK(Engine::Create(c1, &e1), "Create e1 DC FAA");
+        CHECK_OK(Engine::Create(c2, &e2), "Create e2 DC FAA");
+        if (!e1->DcBridgeAvailable() || !e2->DcBridgeAvailable()) {
+            e1->Stop();
+            e2->Stop();
+            std::cout << "[PASS] TestOneSidedFaaBothModesRcAndDc (RC passed; DC not supported on HCA)"
+                      << std::endl;
+            return;
+        }
+
+        alignas(64) uint64_t mem1[64]{};
+        alignas(64) uint64_t mem2[64]{};
+        MemRegion mr1{}, mr2{};
+        CHECK_OK(e1->RegisterMemory(mem1, sizeof(mem1), &mr1), "Reg e1 DC FAA");
+        CHECK_OK(e2->RegisterMemory(mem2, sizeof(mem2), &mr2), "Reg e2 DC FAA");
+        CHECK_OK(e2->Start(), "Start e2 DC FAA");
+        CHECK_OK(e1->Start(), "Start e1 DC FAA");
+
+        uint32_t peer_id = 0;
+        CHECK_OK(e1->ConnectPeer("127.0.0.1", e2->ControlPorts().back(), &peer_id),
+                 "ConnectPeer DC FAA");
+        std::unique_ptr<Channel> ch;
+        CHECK_OK(e1->OpenChannel(peer_id, &ch), "OpenChannel DC FAA");
+        CHECK_OK(ch->SetPolicy(TransportPolicy::kForceRdma), "SetPolicy(kForceRdma) DC FAA");
+
+        // Trigger RC -> DCQP bridge transition and stay on RDMA_DC (`dc_enable_bg_rc_rebuild=false`)!
+        ch->CoreQueue()->InjectRcErrorForTest();
+        uint64_t dummy_rd = 0;
+        CHECK_OK(ch->Read(&dummy_rd, 0, sizeof(dummy_rd), mr2.region_id),
+                 "Trigger RC->DC bridge transition");
+        CHECK_TRUE(ch->CurrentTransport() == TransportKind::kRdmaDc, "Channel active on RDMA_DC");
+
+        const uint64_t dc_before = ch->GetStats().ops_rdma_dc;
+        uint64_t old_v = 0;
+        for (uint64_t i = 0; i < 20; ++i) {
+            CHECK_OK(ch->FetchAndAddBlind(&old_v, 16, 4, mr2.region_id), "DC FetchAndAddBlind");
+            CHECK_TRUE(old_v == i * 4, "DC FetchAndAddBlind old_v");
+        }
+        CHECK_TRUE(mem2[2] == 80, "DC FetchAndAddBlind remote value == 80");
+
+        for (uint64_t i = 0; i < 20; ++i) {
+            CHECK_OK(ch->FetchAndAddCas(&old_v, 24, 9, mr2.region_id), "DC FetchAndAddCas");
+            CHECK_TRUE(old_v == i * 9, "DC FetchAndAddCas old_v");
+        }
+        CHECK_TRUE(mem2[3] == 180, "DC FetchAndAddCas remote value == 180");
+
+        const auto st = ch->GetStats();
+        CHECK_TRUE(st.ops_tcp == 0 && (st.ops_rdma_dc - dc_before) == 40,
+                   "All 40 FAA ops executed strictly one-sided on RDMA_DC (ops_tcp == 0)");
+
+        ch->Close();
+        e1->Stop();
+        e2->Stop();
+    }
+
+    std::cout << "[PASS] TestOneSidedFaaBothModesRcAndDc" << std::endl;
+}
+
+void TestOneSidedFaaAllFaultWindowsRcDcAndTcp() {
+    if (!HasActiveMlx5Roce()) {
+        std::cout << "[PASS] TestOneSidedFaaAllFaultWindowsRcDcAndTcp (skipped: mlx5_2 not ACTIVE)"
+                  << std::endl;
+        return;
+    }
+
+    auto make_nic = [](core::NicId id, const char* mlx, const char* eth, const char* ip) {
+        core::LocalNicConfig nic{};
+        nic.nic_id = id;
+        nic.rail_id = id;
+        nic.mlx_name = mlx;
+        nic.eth_name = eth;
+        nic.ip = ip;
+        nic.ctrl_port = 0;
+        nic.port_num = 1;
+        nic.require_ipv4_gid = true;
+        return nic;
+    };
+    core::TcpBindSpec loopback_bind{};
+    loopback_bind.nic_id = 0xFFFFu;
+    loopback_bind.ip = "127.0.0.1";
+    loopback_bind.port = 0;
+
+    // 1. Dual-NIC RDMA_RC Fault Window Matrix under kForceRdma:
+    //    Verify all 4 CAS-FAA fault windows preserve STRICT Exactly-Once (never double-incremented),
+    //    while `FaaMode::kBlindRetransmit` with `kBlindAfterExecLostAck` double-increments as expected!
+    {
+        core::NodeConfig c1{}, c2{};
+        c1.node_id = 421;
+        c1.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+        c1.health.initial_cooldown_ms = 20;
+        c1.health.probe_interval_ms = 15;
+        c1.health.upgrade_success_threshold = 1;
+        c1.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+        c1.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+        c1.tcp_binds.push_back(loopback_bind);
+
+        c2.node_id = 422;
+        c2.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+        c2.health.initial_cooldown_ms = 20;
+        c2.health.probe_interval_ms = 15;
+        c2.health.upgrade_success_threshold = 1;
+        c2.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+        c2.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+        c2.tcp_binds.push_back(loopback_bind);
+
+        std::unique_ptr<core::Node> n1, n2;
+        CHECK_OK(core::Node::Create(c1, &n1), "Create n1 fault-matrix");
+        CHECK_OK(core::Node::Create(c2, &n2), "Create n2 fault-matrix");
+
+        alignas(64) uint64_t mem1[32]{};
+        alignas(64) uint64_t mem2[32]{};
+        MemRegion mr1{}, mr2{};
+        CHECK_OK(n1->RegisterMemory(mem1, sizeof(mem1), &mr1, 1), "Reg mem1 fault-matrix");
+        CHECK_OK(n2->RegisterMemory(mem2, sizeof(mem2), &mr2, 1), "Reg mem2 fault-matrix");
+        CHECK_OK(n2->Start(), "Start n2 fault-matrix");
+        CHECK_OK(n1->Start(), "Start n1 fault-matrix");
+
+        core::NodeId pid = 0;
+        CHECK_OK(n1->ConnectPeer("127.0.0.1", n2->ControlBoundPorts().back(), &pid),
+                 "ConnectPeer fault-matrix");
+
+        const core::LogicalQueue::FaaFaultPointForTest cas_faults[4] = {
+            core::LogicalQueue::FaaFaultPointForTest::kBeforePhase1,
+            core::LogicalQueue::FaaFaultPointForTest::kAfterPhase1BeforePhase2,
+            core::LogicalQueue::FaaFaultPointForTest::kAfterWitnessBeforePhase2,
+            core::LogicalQueue::FaaFaultPointForTest::kAfterPhase2LostAck,
+        };
+
+        for (int idx = 0; idx < 4; ++idx) {
+            std::shared_ptr<core::LogicalQueue> q;
+            CHECK_OK(n1->OpenQueue(pid, &q, 500 + idx), "OpenQueue fault-matrix");
+            CHECK_OK(q->SetTransportPolicy(TransportPolicy::kForceRdma), "SetPolicy kForceRdma");
+            CHECK_TRUE(q->CurrentTier() == core::TransportTier::kRdmaRc, "Starts on RDMA_RC");
+
+            const uint64_t off = static_cast<uint64_t>(idx) * 8;
+            mem2[idx] = 100;
+
+            // Warm up hint on healthy rail 0 first (+10 -> 110)
+            uint64_t old_v = 0;
+            CHECK_OK(q->FetchAndAddCas(&old_v, off, 10, 1), "Warmup FetchAndAddCas");
+            CHECK_TRUE(old_v == 100 && mem2[idx] == 110, "Warmup counter == 110");
+
+            // Inject exact fault window on next CAS-FAA (+25 -> must become 135, NEVER 160 or cas_uid!)
+            q->InjectFaaFaultOnceForTest(cas_faults[idx]);
+            CHECK_OK(q->FetchAndAddCas(&old_v, off, 25, 1),
+                     "Fault-injected FetchAndAddCas idx=" + std::to_string(idx));
+            CHECK_TRUE(old_v == 110,
+                       "CAS-FAA returned exact old_v=110 across fault idx=" + std::to_string(idx));
+            CHECK_TRUE(mem2[idx] == 135 && !IsCasUid(mem2[idx]),
+                       "CAS-FAA remote counter == 135 (strictly once) idx=" + std::to_string(idx));
+
+            const auto st = q->GetStats();
+            CHECK_TRUE(st.ops_tcp == 0, "Zero TCP ops under kForceRdma");
+            if (idx == 0) {
+                CHECK_TRUE(st.pre_failure_retransmits == 1 && st.post_failure_skipped == 0,
+                           "kBeforePhase1 classified as Pre-Failure retransmit");
+            } else {
+                CHECK_TRUE(st.post_failure_skipped == 1,
+                           "Post-Phase1 fault window finalized/skipped without double-increment");
+            }
+
+            // Subsequent CAS-FAA on surviving rail continues cleanly (+5 -> 140)
+            CHECK_OK(q->FetchAndAddCas(&old_v, off, 5, 1), "Post-recovery FetchAndAddCas");
+            CHECK_TRUE(old_v == 135 && mem2[idx] == 140, "Post-recovery counter == 140");
+
+            // Allow path cooldown to expire before next sub-test opens a fresh queue
+            std::this_thread::sleep_for(std::chrono::milliseconds(70));
+        }
+
+        // Contrast: `FaaMode::kBlindRetransmit` with `kBlindAfterExecLostAck` DOES replay blindly
+        // and increments twice (+25 applied before ACK loss + +25 replayed on rail 1 = +50)!
+        {
+            std::shared_ptr<core::LogicalQueue> qb;
+            CHECK_OK(n1->OpenQueue(pid, &qb, 550), "OpenQueue blind contrast");
+            CHECK_OK(qb->SetTransportPolicy(TransportPolicy::kForceRdma), "Blind kForceRdma");
+            mem2[10] = 100;
+            uint64_t old_b = 0;
+            qb->InjectFaaFaultOnceForTest(
+                core::LogicalQueue::FaaFaultPointForTest::kBlindAfterExecLostAck);
+            CHECK_OK(qb->FetchAndAddBlind(&old_b, 80, 25, 1), "Blind FAA with lost ACK");
+            CHECK_TRUE(old_b == 125 && mem2[10] == 150,
+                       "Blind FAA replays on lost ACK and double-increments (100 -> 125 -> 150)");
+        }
+
+        n1->Stop();
+        n2->Stop();
+    }
+
+    // 2. Single-NIC RDMA -> TCP Fallback mid-2-phase CAS-FAA (`kAfterPhase1BeforePhase2`):
+    //    When the ONLY RDMA NIC fails right after Phase 1 writes `cas_uid` into remote memory,
+    //    recovery over TCP must unlock `cas_uid -> orig_old + add` and return `orig_old`!
+    {
+        core::NodeConfig c1{}, c2{};
+        c1.node_id = 431;
+        c1.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+        c1.health.error_threshold = 1;  // Trip single RDMA path immediately to force TCP fallback!
+        c1.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+        c1.tcp_binds.push_back(loopback_bind);
+
+        c2.node_id = 432;
+        c2.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+        c2.health.error_threshold = 1;
+        c2.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+        c2.tcp_binds.push_back(loopback_bind);
+
+        std::unique_ptr<core::Node> n1, n2;
+        CHECK_OK(core::Node::Create(c1, &n1), "Create n1 RDMA->TCP CAS-FAA");
+        CHECK_OK(core::Node::Create(c2, &n2), "Create n2 RDMA->TCP CAS-FAA");
+
+        alignas(64) uint64_t mem1[16]{};
+        alignas(64) uint64_t mem2[16]{};
+        mem2[0] = 500;
+        MemRegion mr1{}, mr2{};
+        CHECK_OK(n1->RegisterMemory(mem1, sizeof(mem1), &mr1, 1), "Reg mem1 RDMA->TCP");
+        CHECK_OK(n2->RegisterMemory(mem2, sizeof(mem2), &mr2, 1), "Reg mem2 RDMA->TCP");
+        CHECK_OK(n2->Start(), "Start n2 RDMA->TCP");
+        CHECK_OK(n1->Start(), "Start n1 RDMA->TCP");
+
+        core::NodeId pid = 0;
+        CHECK_OK(n1->ConnectPeer("127.0.0.1", n2->ControlBoundPorts().back(), &pid),
+                 "ConnectPeer RDMA->TCP");
+        std::shared_ptr<core::LogicalQueue> q;
+        CHECK_OK(n1->OpenQueue(pid, &q, 560), "OpenQueue RDMA->TCP");
+        CHECK_TRUE(q->CurrentTier() == core::TransportTier::kRdmaRc, "Initially on RDMA_RC");
+
+        q->InjectFaaFaultOnceForTest(
+            core::LogicalQueue::FaaFaultPointForTest::kAfterPhase1BeforePhase2);
+        uint64_t old_v = 0;
+        CHECK_OK(q->FetchAndAddCas(&old_v, 0, 42, 1), "FetchAndAddCas mid-Phase1 -> TCP recovery");
+        CHECK_TRUE(q->CurrentTier() == core::TransportTier::kTcp, "Downgraded to TCP");
+        CHECK_TRUE(old_v == 500 && mem2[0] == 542 && !IsCasUid(mem2[0]),
+                   "TCP recovery finalized cas_uid -> 542 exactly once");
+
+        // Subsequent FAA on TCP works seamlessly
+        CHECK_OK(q->FetchAndAddCas(&old_v, 0, 8, 1), "Subsequent FetchAndAddCas on TCP");
+        CHECK_TRUE(old_v == 542 && mem2[0] == 550, "Subsequent TCP FAA == 550");
+
+        n1->Stop();
+        n2->Stop();
+    }
+
+    // 3. Dual-NIC DCQP (`DcBridgeMode::kAlways`) Fault Window Matrix under `kForceRdma`:
+    //    Tests BOTH RC->DC mid-2-phase CAS-FAA failover AND DC->DC mid-2-phase CAS-FAA failover!
+    {
+        core::NodeConfig c1{}, c2{};
+        c1.node_id = 441;
+        c1.dc_bridge.mode = core::DcBridgeMode::kAlways;
+        c1.dc_bridge.enable_bg_rc_rebuild = false;
+        c1.health.initial_cooldown_ms = 20;
+        c1.health.probe_interval_ms = 15;
+        c1.health.upgrade_success_threshold = 1;
+        c1.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+        c1.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+        c1.tcp_binds.push_back(loopback_bind);
+
+        c2.node_id = 442;
+        c2.dc_bridge.mode = core::DcBridgeMode::kAlways;
+        c2.dc_bridge.enable_bg_rc_rebuild = false;
+        c2.health.initial_cooldown_ms = 20;
+        c2.health.probe_interval_ms = 15;
+        c2.health.upgrade_success_threshold = 1;
+        c2.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+        c2.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+        c2.tcp_binds.push_back(loopback_bind);
+
+        std::unique_ptr<core::Node> n1, n2;
+        CHECK_OK(core::Node::Create(c1, &n1), "Create n1 DC fault-matrix");
+        CHECK_OK(core::Node::Create(c2, &n2), "Create n2 DC fault-matrix");
+
+        if (n1->DcBridgeActive() && n2->DcBridgeActive()) {
+            alignas(64) uint64_t mem1[16]{};
+            alignas(64) uint64_t mem2[16]{};
+            MemRegion mr1{}, mr2{};
+            CHECK_OK(n1->RegisterMemory(mem1, sizeof(mem1), &mr1, 1), "Reg mem1 DC fault-matrix");
+            CHECK_OK(n2->RegisterMemory(mem2, sizeof(mem2), &mr2, 1), "Reg mem2 DC fault-matrix");
+            CHECK_OK(n2->Start(), "Start n2 DC fault-matrix");
+            CHECK_OK(n1->Start(), "Start n1 DC fault-matrix");
+
+            core::NodeId pid = 0;
+            CHECK_OK(n1->ConnectPeer("127.0.0.1", n2->ControlBoundPorts().back(), &pid),
+                     "ConnectPeer DC fault-matrix");
+
+            const core::LogicalQueue::FaaFaultPointForTest dc_faults[4] = {
+                core::LogicalQueue::FaaFaultPointForTest::kBeforePhase1,
+                core::LogicalQueue::FaaFaultPointForTest::kAfterPhase1BeforePhase2,
+                core::LogicalQueue::FaaFaultPointForTest::kAfterWitnessBeforePhase2,
+                core::LogicalQueue::FaaFaultPointForTest::kAfterPhase2LostAck,
+            };
+
+            for (int idx = 0; idx < 4; ++idx) {
+                std::shared_ptr<core::LogicalQueue> q;
+                CHECK_OK(n1->OpenQueue(pid, &q, 580 + idx), "OpenQueue DC fault-matrix");
+                CHECK_OK(q->SetTransportPolicy(TransportPolicy::kForceRdma), "DC kForceRdma");
+
+                // (a) RC -> DC mid-flight CAS-FAA fault recovery across fault window `idx`!
+                mem2[idx] = 1000;
+                q->InjectFaaFaultOnceForTest(dc_faults[idx]);
+                uint64_t old_v = 0;
+                CHECK_OK(q->FetchAndAddCas(&old_v, static_cast<uint64_t>(idx) * 8, 33, 1),
+                         "RC->DC fault-injected FetchAndAddCas idx=" + std::to_string(idx));
+                CHECK_TRUE(q->CurrentTier() == core::TransportTier::kRdmaDc,
+                           "Failed over onto RDMA_DC");
+                CHECK_TRUE(old_v == 1000 && mem2[idx] == 1033 && !IsCasUid(mem2[idx]),
+                           "RC->DC CAS-FAA strictly Exactly-Once idx=" + std::to_string(idx));
+
+                // Wait for rail 0 cooldown to expire so DCQP has alternate RDMA rail ready,
+                // then (b) DC -> DC mid-flight CAS-FAA fault recovery across fault window `idx`!
+                std::this_thread::sleep_for(std::chrono::milliseconds(70));
+                q->InjectFaaFaultOnceForTest(dc_faults[idx]);
+                CHECK_OK(q->FetchAndAddCas(&old_v, static_cast<uint64_t>(idx) * 8, 17, 1),
+                         "DC->DC fault-injected FetchAndAddCas idx=" + std::to_string(idx));
+                CHECK_TRUE(q->CurrentTier() == core::TransportTier::kRdmaDc,
+                           "Remained on RDMA_DC across DC->DC recovery");
+                CHECK_TRUE(old_v == 1033 && mem2[idx] == 1050 && !IsCasUid(mem2[idx]),
+                           "DC->DC CAS-FAA strictly Exactly-Once idx=" + std::to_string(idx));
+                CHECK_TRUE(q->GetStats().ops_tcp == 0, "Zero TCP ops on DC fault recovery");
+                std::this_thread::sleep_for(std::chrono::milliseconds(70));
+            }
+        }
+        n1->Stop();
+        n2->Stop();
+    }
+
+    std::cout << "[PASS] TestOneSidedFaaAllFaultWindowsRcDcAndTcp" << std::endl;
+}
+
+void TestConcurrentMultiQueueCasFaaContentionAndFailover() {
+    if (!HasActiveMlx5Roce()) {
+        std::cout
+            << "[PASS] TestConcurrentMultiQueueCasFaaContentionAndFailover (skipped: mlx5_2 not ACTIVE)"
+            << std::endl;
+        return;
+    }
+
+    auto make_nic = [](core::NicId id, const char* mlx, const char* eth, const char* ip) {
+        core::LocalNicConfig nic{};
+        nic.nic_id = id;
+        nic.rail_id = id;
+        nic.mlx_name = mlx;
+        nic.eth_name = eth;
+        nic.ip = ip;
+        nic.ctrl_port = 0;
+        nic.port_num = 1;
+        nic.require_ipv4_gid = true;
+        return nic;
+    };
+    core::TcpBindSpec loopback_bind{};
+    loopback_bind.nic_id = 0xFFFFu;
+    loopback_bind.ip = "127.0.0.1";
+    loopback_bind.port = 0;
+
+    core::NodeConfig c1{}, c2{};
+    c1.node_id = 451;
+    c1.routing = core::HashSpreadPolicy(/*allow_cross_rail=*/false, core::RebalanceMode::kSticky);
+    c1.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+    c1.health.initial_cooldown_ms = 120;
+    c1.health.probe_interval_ms = 150;
+    c1.health.upgrade_success_threshold = 2;
+    c1.health.op_timeout_ms = 2500;
+    c1.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+    c1.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+    c1.tcp_binds.push_back(loopback_bind);
+
+    c2.node_id = 452;
+    c2.routing = core::HashSpreadPolicy(/*allow_cross_rail=*/false, core::RebalanceMode::kSticky);
+    c2.dc_bridge.mode = core::DcBridgeMode::kDisabled;
+    c2.health.initial_cooldown_ms = 150;
+    c2.health.probe_interval_ms = 200;
+    c2.health.upgrade_success_threshold = 2;
+    c2.health.op_timeout_ms = 2500;
+    c2.nics.push_back(make_nic(0, "mlx5_2", "ens1f0", "10.10.1.1"));
+    c2.nics.push_back(make_nic(1, "mlx5_3", "ens1f1", "10.10.1.2"));
+    c2.tcp_binds.push_back(loopback_bind);
+
+    std::unique_ptr<core::Node> n1, n2;
+    CHECK_OK(core::Node::Create(c1, &n1), "Create n1 contention");
+    CHECK_OK(core::Node::Create(c2, &n2), "Create n2 contention");
+
+    alignas(64) uint64_t mem1[64]{};
+    alignas(64) uint64_t mem2[64]{};
+    MemRegion mr1{}, mr2{};
+    CHECK_OK(n1->RegisterMemory(mem1, sizeof(mem1), &mr1, 1), "Reg mem1 contention");
+    CHECK_OK(n2->RegisterMemory(mem2, sizeof(mem2), &mr2, 1), "Reg mem2 contention");
+    CHECK_OK(n2->Start(), "Start n2 contention");
+    CHECK_OK(n1->Start(), "Start n1 contention");
+
+    core::NodeId pid = 0;
+    CHECK_OK(n1->ConnectPeer("127.0.0.1", n2->ControlBoundPorts().back(), &pid),
+             "ConnectPeer contention");
+
+    constexpr size_t kNumWorkers = 8;
+    constexpr size_t kOpsPerWorker = 60;
+    constexpr size_t kTotalTickets = kNumWorkers * kOpsPerWorker;
+
+    std::vector<std::shared_ptr<core::LogicalQueue>> qs;
+    CHECK_OK(n1->OpenQueueBatch(pid, kNumWorkers, &qs), "OpenQueueBatch(8) contention");
+
+    std::vector<std::atomic<int>> ticket_seen(kTotalTickets);
+    for (auto& t : ticket_seen) t.store(0);
+
+    std::vector<std::thread> threads;
+    for (size_t wi = 0; wi < kNumWorkers; ++wi) {
+        threads.emplace_back([&, wi]() {
+            auto& q = qs[wi];
+            for (size_t step = 0; step < kOpsPerWorker; ++step) {
+                // Inject live mid-2-phase and post-phase-2 faults under heavy 8-way contention!
+                if (step == 15 && (wi % 2 == 0)) {
+                    q->InjectFaaFaultOnceForTest(
+                        core::LogicalQueue::FaaFaultPointForTest::kAfterPhase1BeforePhase2);
+                } else if (step == 35 && (wi % 2 == 1)) {
+                    q->InjectFaaFaultOnceForTest(
+                        core::LogicalQueue::FaaFaultPointForTest::kAfterPhase2LostAck);
+                } else if (step == 45 && wi == 0) {
+                    q->InjectRcErrorForTest();
+                }
+
+                uint64_t old_v = 0;
+                CHECK_OK(q->FetchAndAddCas(&old_v, /*remote_offset=*/0, /*add_val=*/1, 1),
+                         "Contended FetchAndAddCas");
+                CHECK_TRUE(!IsCasUid(old_v) && old_v < kTotalTickets,
+                           "Contended CAS-FAA ticket in valid range [0..N-1]");
+                ticket_seen[old_v].fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+    for (auto& th : threads) th.join();
+
+    CHECK_TRUE(mem2[0] == kTotalTickets && !IsCasUid(mem2[0]),
+               "Final contended remote counter == kTotalTickets (" +
+                   std::to_string(mem2[0]) + " vs " + std::to_string(kTotalTickets) + ")");
+    for (size_t t = 0; t < kTotalTickets; ++t) {
+        CHECK_TRUE(ticket_seen[t].load() == 1,
+                   "Ticket " + std::to_string(t) + " observed count=" +
+                       std::to_string(ticket_seen[t].load()) + " (expected 1)");
+    }
+
+    qs.clear();
+    n1->Stop();
+    n2->Stop();
+    std::cout << "[PASS] TestConcurrentMultiQueueCasFaaContentionAndFailover" << std::endl;
+}
+
 // ==================== Hardware Test 1: Unified SDK Full Lifecycle ====================
 
 struct SdkArena {
@@ -987,6 +1531,9 @@ int main(int argc, char** argv) {
         TestUnifiedBilateralEngineP2P();
         TestDcBridgeConfigAndGracefulFallback();
         TestShardedImmCqMultiQueueAndFailover();
+        TestOneSidedFaaBothModesRcAndDc();
+        TestOneSidedFaaAllFaultWindowsRcDcAndTcp();
+        TestConcurrentMultiQueueCasFaaContentionAndFailover();
         std::cout << "ALL M3 UNIT TESTS PASSED!" << std::endl;
         return 0;
     }

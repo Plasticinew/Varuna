@@ -1,0 +1,1 @@
+/users/X1aoyang/Varuna/tests/eval/run_motor_4node.sh: line 242: 344810 Aborted                 timeout 60 ./run tpcc "${th}" 2 SI

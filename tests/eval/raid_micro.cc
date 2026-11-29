@@ -10,9 +10,10 @@
 //   depth      Read/Write batch, payload fixed at 4096 bytes
 //   pattern    NCCL, batch, transaction, RPC at fixed shapes
 //
-// R-AID writes (`WRITE_WITH_IMM`) and fetch-and-add (`FAA` + inline witness write) record a
-// completion witness. Reads do not. Non-unique CAS (`0 -> 0`) uses R-AID's two-phase
-// extended-status path. This process does not bring a link down.
+// R-AID writes (`WRITE_WITH_IMM` or `OneSidedWitness`) record a completion witness; reads
+// do not. `FAA` defaults to native 1-RTT hardware `FETCH_AND_ADD` (`FaaMode::kBlindRetransmit`,
+// or 2-RTT `UID-CAS` when `RAID_FAA_CAS=1` / `kCasExactlyOnce` is enabled). Non-unique CAS
+// (`0 -> 0`) uses R-AID's two-phase extended-status `UID-CAS` path. This process does not bring a link down.
 //
 //   Server: raid_micro --server <node1.json>
 //   Client: raid_micro <node0.json> <target.json> [trials]

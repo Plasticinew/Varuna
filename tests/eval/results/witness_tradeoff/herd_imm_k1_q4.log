@@ -1,0 +1,2 @@
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+SCALE system=herd_varuna imm_shards=1 qps=4 depth=16 inflight=64 mops=8.8084 kops=8808.44 p50_ns=6172 p99_ns=8626

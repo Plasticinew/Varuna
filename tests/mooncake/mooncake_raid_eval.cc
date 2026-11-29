@@ -471,11 +471,15 @@ int RunFailover(const std::string& local_hp, const std::string& target_hp,
     constexpr size_t kBlockBytes = 16384;  // 16 KiB KV block
     constexpr size_t kBatchSize = 32;      // 512 KiB per batch
     constexpr size_t kVerifySlots = 4096;  // 64 MiB verified region
+    const size_t client_id =
+        std::getenv("MC_CLIENT_ID") ? std::stoull(std::getenv("MC_CLIENT_ID")) : 0;
+    const bool ext_cut = (std::getenv("MC_EXTERNAL_CUT") != nullptr);
+    const size_t remote_slice_off = (client_id % 4) * (kVerifySlots * kBlockBytes);
 
     for (size_t s = 0; s < kVerifySlots; ++s) {
         auto* w = reinterpret_cast<uint64_t*>(
             static_cast<uint8_t*>(local_pool) + s * kBlockBytes);
-        const uint64_t sig = ExpectedSlotWord(s, 77);
+        const uint64_t sig = ExpectedSlotWord(client_id * kVerifySlots + s, 77);
         w[0] = sig;
         w[(kBlockBytes / sizeof(uint64_t)) - 1] =
             sig ^ 0xA5A5A5A55A5A5A5AULL;
@@ -490,8 +494,8 @@ int RunFailover(const std::string& local_hp, const std::string& target_hp,
     auto seg = engine->openSegment(target_hp);
     if (seg == static_cast<mooncake::SegmentHandle>(-1)) return 1;
     const uint64_t remote_base =
-        ResolveRemoteBaseAddr(engine.get(), seg, target_hp);
-    if (remote_base == 0) return 1;
+        ResolveRemoteBaseAddr(engine.get(), seg, target_hp) + remote_slice_off;
+    if (remote_base == remote_slice_off) return 1;
 
     // Warmup 200 ms so QPs on mlx5_2 are hot.
     for (int w = 0; w < 32; ++w) {
@@ -528,7 +532,9 @@ int RunFailover(const std::string& local_hp, const std::string& target_hp,
             const uint64_t now = NowNs();
             if (now >= cut_at_ns) {
                 actual_cut_ns.store(now, std::memory_order_release);
-                nic_guard.CutEns1f0();
+                if (!ext_cut) {
+                    nic_guard.CutEns1f0();
+                }
                 return;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -611,7 +617,7 @@ int RunFailover(const std::string& local_hp, const std::string& target_hp,
             for (size_t i = 0; i < 64; ++i) {
                 const auto* w = reinterpret_cast<const uint64_t*>(
                     static_cast<const uint8_t*>(read_buf) + i * kBlockBytes);
-                const uint64_t exp = ExpectedSlotWord(i, 77);
+                const uint64_t exp = ExpectedSlotWord(client_id * kVerifySlots + i, 77);
                 if (w[0] != exp ||
                     w[(kBlockBytes / sizeof(uint64_t)) - 1] !=
                         (exp ^ 0xA5A5A5A55A5A5A5AULL)) {
@@ -670,10 +676,17 @@ int RunNotifyFault(const std::string& local_hp, const std::string& target_hp,
     if (!local_pool) return 1;
 
     constexpr size_t kPageBytes = 4096;
+    const size_t client_id =
+        std::getenv("MC_CLIENT_ID") ? std::stoull(std::getenv("MC_CLIENT_ID")) : 0;
+    const bool ext_cut = (std::getenv("MC_EXTERNAL_CUT") != nullptr);
+    const uint64_t pace_ms =
+        std::getenv("MC_NOTIFY_PACE_MS") ? std::stoull(std::getenv("MC_NOTIFY_PACE_MS")) : 0;
+    const size_t slot_base = client_id * 1024;
     for (size_t b = 0; b < total_batches; ++b) {
+        const size_t slot = slot_base + b;
         auto* w = reinterpret_cast<uint64_t*>(
             static_cast<uint8_t*>(local_pool) + b * kPageBytes);
-        const uint64_t exp = ExpectedSlotWord(b, 99);
+        const uint64_t exp = ExpectedSlotWord(slot, 99);
         w[0] = exp;
         w[(kPageBytes / sizeof(uint64_t)) - 1] =
             exp ^ 0xA5A5A5A55A5A5A5AULL;
@@ -697,20 +710,21 @@ int RunNotifyFault(const std::string& local_hp, const std::string& target_hp,
     const size_t cut_batch = total_batches / 3;
 
     for (size_t b = 0; b < total_batches; ++b) {
-        if (b == cut_batch) {
+        if (!ext_cut && b == cut_batch) {
             nic_guard.CutEns1f0();
         }
+        const size_t slot = slot_base + b;
         mooncake::BatchID bid = engine->allocateBatchID(1);
         std::vector<mooncake::TransferRequest> reqs(1);
         reqs[0].opcode = mooncake::TransferRequest::WRITE;
         reqs[0].source = static_cast<uint8_t*>(local_pool) + b * kPageBytes;
         reqs[0].target_id = seg;
-        reqs[0].target_offset = remote_base + b * kPageBytes;
+        reqs[0].target_offset = remote_base + slot * kPageBytes;
         reqs[0].length = kPageBytes;
 
         mooncake::TransferMetadata::NotifyDesc nd{};
-        nd.name = "kv_block_" + std::to_string(b);
-        nd.notify_msg = "kv_slot=" + std::to_string(b) + ":gen=99";
+        nd.name = "c" + std::to_string(client_id) + "_kv_block_" + std::to_string(b);
+        nd.notify_msg = "kv_slot=" + std::to_string(slot) + ":gen=99";
 
         auto st = engine->submitTransferWithNotify(bid, reqs, nd);
         if (st.ok()) {
@@ -724,6 +738,9 @@ int RunNotifyFault(const std::string& local_hp, const std::string& target_hp,
             ++batch_failed;
         }
         engine->freeBatchID(bid);
+        if (pace_ms > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(pace_ms));
+        }
     }
 
     // Give target 150 ms to flush notify log file before harness inspects it.

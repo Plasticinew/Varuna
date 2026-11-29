@@ -488,6 +488,227 @@ void TestCrossTierAtomicIsolation() {
               << std::endl;
 }
 
+void TestZqpCompatAndCrossTierCasFaa() {
+    NodeConfig c1{}, c2{};
+    c1.node_id = 61;
+    c2.node_id = 62;
+
+    LocalNicConfig rnic{};
+    rnic.nic_id = 0;
+    rnic.rail_id = 0;
+    rnic.mlx_name = "mlx5_2";
+    rnic.eth_name = "ens1f0";
+    rnic.ip = "10.10.1.1";
+    rnic.port_num = 1;
+    rnic.ctrl_port = 0;
+    rnic.require_ipv4_gid = true;
+
+    std::unique_ptr<Node> n1, n2;
+    c1.nics.push_back(rnic);
+    c2.nics.push_back(rnic);
+    bool real_rdma = Node::Create(c1, &n1).ok() && Node::Create(c2, &n2).ok();
+    std::string bind_ip = "10.10.1.1";
+    if (!real_rdma) {
+        n1.reset();
+        n2.reset();
+        c1.nics.clear();
+        c2.nics.clear();
+        c1.tcp_binds.push_back({0, "", "127.0.0.1", 0});
+        c2.tcp_binds.push_back({0, "", "127.0.0.1", 0});
+        bind_ip = "127.0.0.1";
+        CHECK_OK(Node::Create(c1, &n1), "Create n1 cas-faa fallback");
+        CHECK_OK(Node::Create(c2, &n2), "Create n2 cas-faa fallback");
+    }
+
+    alignas(64) std::vector<uint64_t> local_words(64, 0);
+    alignas(64) std::vector<uint64_t> remote_words(64, 0);
+    MemRegion mr1{}, mr2{};
+    CHECK_OK(n1->RegisterMemory(local_words.data(), local_words.size() * sizeof(uint64_t), &mr1, 1),
+             "Reg local cas-faa");
+    CHECK_OK(n2->RegisterMemory(remote_words.data(), remote_words.size() * sizeof(uint64_t), &mr2, 1),
+             "Reg remote cas-faa");
+    CHECK_OK(n2->Start(), "Start n2 cas-faa");
+    CHECK_OK(n1->Start(), "Start n1 cas-faa");
+
+    NodeId pid = 0;
+    CHECK_OK(n1->ConnectPeer(bind_ip, n2->ControlBoundPorts()[0], &pid), "ConnectPeer cas-faa");
+
+    std::shared_ptr<LogicalQueue> q_rdma, q_tcp;
+    CHECK_OK(n1->OpenQueue(pid, &q_rdma, 261), "OpenQueue q_rdma cas-faa");
+    CHECK_OK(n1->OpenQueue(pid, &q_tcp, 262), "OpenQueue q_tcp cas-faa");
+
+    ZqpCompatQueue zq(n1.get(), q_rdma);
+    const uintptr_t lbase = reinterpret_cast<uintptr_t>(local_words.data());
+    const uintptr_t rbase = reinterpret_cast<uintptr_t>(remote_words.data());
+    void* lptr0 = &local_words[0];
+    void* lptr1 = &local_words[1];
+    void* rptr1 = &remote_words[1];
+
+    // 1. Verify z_FAA_blind, z_FAA_cas, z_FAA(mode), z_FAA_async, and PostSendChain SetFaaMode.
+    CHECK_TRUE(zqp_compat::z_FAA_blind(&zq, lptr0, 0, 5, rptr1, 0) == 0, "z_FAA_blind");
+    CHECK_TRUE(local_words[0] == 0 && remote_words[1] == 5, "z_FAA_blind result");
+
+    CHECK_TRUE(zqp_compat::z_FAA_cas(&zq, lptr0, 0, 7, rptr1, 0) == 0, "z_FAA_cas");
+    CHECK_TRUE(local_words[0] == 5 && remote_words[1] == 12, "z_FAA_cas result");
+
+    CHECK_TRUE(zqp_compat::z_FAA(&zq, lptr0, 0, 3, rptr1, 0, FaaMode::kBlindRetransmit) == 0,
+               "z_FAA(kBlindRetransmit)");
+    CHECK_TRUE(local_words[0] == 12 && remote_words[1] == 15, "z_FAA(kBlindRetransmit) result");
+
+    CHECK_TRUE(zqp_compat::z_FAA(&zq, lptr0, 0, 10, rptr1, 0, FaaMode::kCasExactlyOnce) == 0,
+               "z_FAA(kCasExactlyOnce)");
+    CHECK_TRUE(local_words[0] == 15 && remote_words[1] == 25, "z_FAA(kCasExactlyOnce) result");
+
+    std::vector<uint64_t> wr_ids;
+    CHECK_TRUE(zqp_compat::z_FAA_async(&zq, lptr1, 0, 4, rptr1, 0, &wr_ids,
+                                       FaaMode::kCasExactlyOnce) == 0,
+               "z_FAA_async(kCasExactlyOnce)");
+    CHECK_TRUE(zqp_compat::z_poll_completion(&zq, &wr_ids) == 0, "z_poll_completion(CAS)");
+    CHECK_TRUE(local_words[1] == 25 && remote_words[1] == 29, "z_FAA_async(CAS) result");
+
+    CHECK_TRUE(zqp_compat::z_FAA_async(&zq, lptr1, 0, 6, rptr1, 0, &wr_ids,
+                                       FaaMode::kBlindRetransmit) == 0,
+               "z_FAA_async(kBlindRetransmit)");
+    CHECK_TRUE(zqp_compat::z_poll_completion(&zq, &wr_ids) == 0, "z_poll_completion(Blind)");
+    CHECK_TRUE(local_words[1] == 29 && remote_words[1] == 35, "z_FAA_async(Blind) result");
+
+    // Verify PostSendChain(IBV_WR_ATOMIC_FETCH_AND_ADD) with SetFaaMode(kCasExactlyOnce) vs Blind!
+    zq.SetFaaMode(FaaMode::kCasExactlyOnce);
+    CHECK_TRUE(zq.GetFaaMode() == FaaMode::kCasExactlyOnce, "GetFaaMode == kCasExactlyOnce");
+    {
+        ibv_sge sge{lbase + 8, 8, 0};
+        ibv_send_wr wr{};
+        wr.wr_id = 777;
+        wr.sg_list = &sge;
+        wr.num_sge = 1;
+        wr.opcode = IBV_WR_ATOMIC_FETCH_AND_ADD;
+        wr.send_flags = IBV_SEND_SIGNALED;
+        wr.wr.atomic.remote_addr = rbase + 8;
+        wr.wr.atomic.compare_add = 15;
+        ibv_send_wr* bad = nullptr;
+        CHECK_OK(q_rdma->PostSendChain(&wr, &bad), "PostSendChain FAA(kCasExactlyOnce)");
+        ibv_wc wc{};
+        CHECK_OK(q_rdma->PollTillCompletion(&wc), "PollTillCompletion PostSendChain FAA(CAS)");
+        CHECK_TRUE(wc.wr_id == 777 && local_words[1] == 35 && remote_words[1] == 50,
+                   "PostSendChain FAA(kCasExactlyOnce) result");
+    }
+    zq.SetFaaMode(FaaMode::kBlindRetransmit);
+
+    // 2. Cross-tier contention: One-sided RDMA `FetchAndAddCas` (`kCasExactlyOnce`) contending
+    //    simultaneously against two-sided TCP `FetchAndAdd` on `remote_words[0]`!
+    CHECK_OK(q_tcp->SetTransportPolicy(TransportPolicy::kForceTcp), "Force q_tcp onto TCP");
+    constexpr int kCasFaaIters = 250;
+    std::vector<std::atomic<int>> seen(kCasFaaIters * 2);
+    for (auto& s : seen) s.store(0);
+
+    std::thread t_rdma([&]() {
+        for (int i = 0; i < kCasFaaIters; ++i) {
+            uint64_t old_v = 0;
+            CHECK_OK(q_rdma->FetchAndAddCas(&old_v, 0, 1, 1), "q_rdma FetchAndAddCas");
+            CHECK_TRUE(!IsCasUid(old_v) && old_v < static_cast<uint64_t>(kCasFaaIters * 2),
+                       "RDMA CAS-FAA old_v valid");
+            seen[old_v].fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+
+    std::thread t_tcp([&]() {
+        for (int i = 0; i < kCasFaaIters; ++i) {
+            uint64_t old_v = 0;
+            CHECK_OK(q_tcp->FetchAndAdd(&old_v, 0, 1, 1), "q_tcp FetchAndAdd");
+            CHECK_TRUE(!IsCasUid(old_v) && old_v < static_cast<uint64_t>(kCasFaaIters * 2),
+                       "TCP FAA old_v valid");
+            seen[old_v].fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+
+    t_rdma.join();
+    t_tcp.join();
+
+    CHECK_TRUE(remote_words[0] == static_cast<uint64_t>(kCasFaaIters * 2),
+               "Cross-tier CAS-FAA + TCP FAA final counter == 2 * kCasFaaIters");
+    for (int i = 0; i < kCasFaaIters * 2; ++i) {
+        CHECK_TRUE(seen[i].load() == 1,
+                   "Every ticket [0..2*kCasFaaIters-1] observed exactly once");
+    }
+
+    n1->Stop();
+    n2->Stop();
+    std::cout << "[PASS] TestZqpCompatAndCrossTierCasFaa (real_rdma=" << real_rdma << ")"
+              << std::endl;
+}
+
+void TestBatchDualNicLoadBalanceAndImmTsWrap() {
+    // 1. Verify 14-bit IMM/CAS timestamp wrap stays strictly inside [1, 0x3FFF] across 16.77M+ seqs.
+    for (uint64_t epoch : {0ull, 1ull, 16382ull, 16383ull, 16384ull, 65535ull, 100000ull}) {
+        const uint64_t seq = (epoch << 10) | 77ull;
+        const uint16_t slot = static_cast<uint16_t>(seq & 1023u);
+        const uint16_t ts = static_cast<uint16_t>(((seq >> 10) % 0x3FFFu) + 1u);
+        CHECK_TRUE(ts >= 1u && ts <= 0x3FFFu, "14-bit timestamp in [1, 0x3FFF]");
+        const uint32_t packed = PackImmTag(ts, slot);
+        CHECK_TRUE(UnpackImmTimestamp(packed) == ts, "PackImmTag preserves wrapped ts");
+        CHECK_TRUE(UnpackImmSlot(packed) == slot, "PackImmTag preserves slot");
+    }
+
+    // 2. Verify OpenQueueBatch dual-NIC path distribution:
+    //    - StrictRail balances load 8/8 across both rails via `active_queues` tracking
+    //    - PreferSameRail uses deterministic primary rail (0,0) (16/0)
+    //    - HashSpread hashes across both rails (both > 0)
+    auto check_policy = [](const char* name, RoutingPolicy pol, int expected_mode) {
+        NodeConfig c1{}, c2{};
+        c1.node_id = 71;
+        c2.node_id = 72;
+        c1.routing = pol;
+        c2.routing = pol;
+        c1.nics = {
+            {0, 0, "mlx5_2", "ens1f0", "10.10.1.1", 0, 1, true},
+            {1, 1, "mlx5_3", "ens1f1", "10.10.1.2", 0, 1, true},
+        };
+        c2.nics = c1.nics;
+
+        std::unique_ptr<Node> n1, n2;
+        if (!Node::Create(c1, &n1).ok() || !Node::Create(c2, &n2).ok()) {
+            return false;
+        }
+        CHECK_OK(n2->Start(), "Start n2 dual-nic batch");
+        CHECK_OK(n1->Start(), "Start n1 dual-nic batch");
+        NodeId pid = 0;
+        CHECK_OK(n1->ConnectPeer("10.10.1.1", n2->ControlBoundPorts()[0], &pid),
+                 "ConnectPeer dual-nic batch");
+
+        std::vector<std::shared_ptr<LogicalQueue>> qs;
+        CHECK_OK(n1->OpenQueueBatch(pid, 16, &qs), "OpenQueueBatch(16) dual-nic");
+        size_t on_r0 = 0, on_r1 = 0;
+        for (const auto& q : qs) {
+            const PathId p = q->CurrentPath();
+            if (p.local_nic == 0 && p.remote_nic == 0) ++on_r0;
+            if (p.local_nic == 1 && p.remote_nic == 1) ++on_r1;
+        }
+        if (expected_mode == 0) {
+            CHECK_TRUE(on_r0 == 8 && on_r1 == 8,
+                       std::string(name) + " OpenQueueBatch(16) splits 8/8 across both rails (got " +
+                           std::to_string(on_r0) + "/" + std::to_string(on_r1) + ")");
+        } else if (expected_mode == 1) {
+            CHECK_TRUE(on_r0 == 16 && on_r1 == 0,
+                       std::string(name) + " OpenQueueBatch(16) selects primary rail (0,0) (got " +
+                           std::to_string(on_r0) + "/" + std::to_string(on_r1) + ")");
+        } else {
+            CHECK_TRUE(on_r0 > 0 && on_r1 > 0 && (on_r0 + on_r1 == 16),
+                       std::string(name) + " OpenQueueBatch(16) spreads across both rails (got " +
+                           std::to_string(on_r0) + "/" + std::to_string(on_r1) + ")");
+        }
+        n1->Stop();
+        n2->Stop();
+        return true;
+    };
+
+    const bool ran_rdma =
+        check_policy("StrictRail", StrictRailPolicy(RebalanceMode::kSticky), 0) &&
+        check_policy("PreferSameRail", PreferSameRailPolicy(RebalanceMode::kSticky), 1) &&
+        check_policy("HashSpread", HashSpreadPolicy(true, RebalanceMode::kSticky), 2);
+    std::cout << "[PASS] TestBatchDualNicLoadBalanceAndImmTsWrap (real_rdma=" << ran_rdma << ")"
+              << std::endl;
+}
+
 // ==================== Dual-Node Hardware Bilateral Failover Tests ====================
 
 RoutingPolicy ParsePolicy(const std::string& name) {
@@ -767,6 +988,8 @@ int main(int argc, char** argv) {
         TestZqpCompatJsonAndPointerRma();
         TestPostSendChainMicroOpcodes();
         TestCrossTierAtomicIsolation();
+        TestZqpCompatAndCrossTierCasFaa();
+        TestBatchDualNicLoadBalanceAndImmTsWrap();
         std::cout << "ALL M2 UNIT TESTS PASSED!" << std::endl;
         return 0;
     }

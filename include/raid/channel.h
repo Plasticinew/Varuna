@@ -95,8 +95,30 @@ public:
                           uint64_t expected, uint64_t desired,
                           uint32_t region_id = 0);
 
+    // One-sided Fetch-And-Add supporting two fault-recovery modes:
+    //   1) FaaMode::kBlindRetransmit (OpSemantics::kIdempotent):
+    //      1-RTT native hardware FETCH_AND_ADD; blindly replayed on failover.
+    //   2) FaaMode::kCasExactlyOnce (OpSemantics::kExactlyOnce, default):
+    //      One-sided 2-phase UID-CAS + witness log; strictly never double-applied on failover.
     Status FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
                        uint64_t add_val, uint32_t region_id = 0);
+    Status FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
+                       uint64_t add_val, uint32_t region_id,
+                       OpSemantics semantics);
+    Status FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
+                       uint64_t add_val, OpSemantics semantics,
+                       uint32_t region_id = 0);
+    Status FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
+                       uint64_t add_val, FaaMode mode,
+                       uint32_t region_id = 0);
+    Status FetchAndAddBlind(uint64_t* old_val, uint64_t remote_offset,
+                            uint64_t add_val, uint32_t region_id = 0) {
+        return FetchAndAdd(old_val, remote_offset, add_val, FaaMode::kBlindRetransmit, region_id);
+    }
+    Status FetchAndAddCas(uint64_t* old_val, uint64_t remote_offset,
+                          uint64_t add_val, uint32_t region_id = 0) {
+        return FetchAndAdd(old_val, remote_offset, add_val, FaaMode::kCasExactlyOnce, region_id);
+    }
 
     // ==================== Zero-Alloc Async / Batch API ====================
     Status Submit(const OpDesc& op);
@@ -115,6 +137,8 @@ public:
     TransportPolicy Policy() const;
     Status SetPolicy(TransportPolicy policy);
     void SetBlindRetransmit(bool enabled);
+    void SetFaaMode(FaaMode mode);
+    FaaMode GetFaaMode() const { return faa_mode_.load(std::memory_order_acquire); }
     void SetSwitchCallback(SwitchCallback cb);
     ChannelStats GetStats() const;
 
@@ -170,6 +194,7 @@ private:
 
     std::atomic<TransportPolicy> policy_;
     std::atomic<bool> blind_retransmit_{false};
+    std::atomic<FaaMode> faa_mode_{FaaMode::kCasExactlyOnce};
     std::shared_ptr<SwitchSink> switch_sink_;
     std::atomic<uint64_t> epoch_{1};
 

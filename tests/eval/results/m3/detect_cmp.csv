@@ -1,4 +1,4 @@
 mode,rc_ack_timeout,recovery_stall_ms,verified_cas
-unilateral_timeout,17,1234.680,742
-unilateral_timeout,14,611.980,620
-bilateral_push,17,4.296,551
+unilateral_timeout,17,1048.815,1285
+unilateral_timeout,14,496.558,1274
+bilateral_push,17,8.064,833

@@ -1,0 +1,32 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 1600 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0msleeping 0.2 seconds...
+primary crashes!
+[33m[recovery.cc:37] Thread: 0 recovers primary of table: 2, old primary MN: 2, new primary MN: 0. Before commit? Yes. Total time consumption (us): 22806
+[0mTPCC_CHECK begin snap=58182
+TPCC_CHECK_FAIL w=1 d=1 o=0 kind=district_missing 
+TPCC_CHECK_NOTE w=1 d=2 o=380 kind=ol_extra ol_cnt=5 extra_i_id=9895
+TPCC_CHECK_NOTE w=1 d=2 o=468 kind=ol_extra ol_cnt=9 extra_i_id=6099
+TPCC_CHECK_NOTE w=1 d=2 o=613 kind=ol_extra ol_cnt=6 extra_i_id=2765
+TPCC_CHECK_NOTE w=1 d=2 o=673 kind=ol_extra ol_cnt=8 extra_i_id=1957
+TPCC_CHECK_NOTE w=1 d=2 o=722 kind=ol_extra ol_cnt=10 extra_i_id=4055
+TPCC_CHECK_NOTE w=1 d=2 o=728 kind=ol_extra ol_cnt=8 extra_i_id=2215
+TPCC_CHECK_NOTE w=1 d=2 o=854 kind=ol_extra ol_cnt=6 extra_i_id=1862
+TPCC_CHECK_NOTE w=1 d=2 o=916 kind=ol_extra ol_cnt=10 extra_i_id=6103
+TPCC_CHECK_FAIL w=1 d=4 o=0 kind=district_missing 
+TPCC_CHECK_FAIL w=1 d=5 o=0 kind=district_missing 
+TPCC_CHECK_FAIL w=1 d=6 o=0 kind=district_missing 
+TPCC_CHECK_FAIL w=1 d=8 o=0 kind=district_missing 
+TPCC_CHECK_YTD w=1 w_ytd=50881576.00 sum_d_ytd=28583903.50 delta=22297672.50 dist_fail=5
+TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=0 districts=20 orders=9974 order_missing=0 order_ahead=0 order_bad=0 ol_bad=28 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=5 first=1:1:0 max_ytd_delta=0.00
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 25.3679 13.1061 57.8814 4595.62 26.0179 355.721
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@7:16:22.txt

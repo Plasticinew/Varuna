@@ -1,0 +1,7 @@
+trial,protocol,total_sent,completed_clients,delivered_notifies,kv_verified,delivery_pct
+1,raid,192,192,192,192,100.00
+1,rdma,192,32,32,32,16.67
+2,raid,192,192,192,192,100.00
+2,rdma,192,30,29,29,15.10
+3,raid,192,192,192,192,100.00
+3,rdma,192,31,31,31,16.15

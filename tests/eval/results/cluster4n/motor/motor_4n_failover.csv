@@ -1,0 +1,12 @@
+trial,scenario,system,correct,incorrect,aborted,tpcc_check,recovery_us,detect_us
+1,mn1_nic_down,raid_selective,102,0,0,1,1040.555,550.735
+1,cn_nic_down,raid_selective,76,0,0,1,4.719,6767.045
+1,cn_nic_down,raid_blind,2,0,0,0,206.218,7587.036
+1,mn1_nic_down,motor_native,0,0,1,-1,,
+2,mn1_nic_down,raid_selective,0,0,0,1,4384.319,2609.713
+2,cn_nic_down,raid_selective,2,0,0,1,269.306,4954.070
+2,cn_nic_down,raid_blind,2,0,0,0,242.285,11789.554
+2,mn1_nic_down,motor_native,0,0,1,-1,,
+3,mn1_nic_down,raid_selective,3,0,0,1,971.095,3248.063
+3,cn_nic_down,raid_selective,8,0,0,1,223.029,6974.606
+3,cn_nic_down,raid_blind,20,0,0,1,209.774,7507.828

@@ -1,0 +1,56 @@
+[33m[server.cc:16] Start allocating memory...
+[0m[33m[server.cc:38] Alloc DRAM data region success!
+[0m[33m[server.cc:46] Start initializing memory...
+[0m[33m[server.cc:50] Initialize memory success!
+[0m[33m[server.cc:56] Start initializing RDMA...
+[0m[33m[server.cc:71] Register memory success!
+[0m[33m[server.cc:76] Start connecting MNs...
+[0m[33m[server.cc:103] Get MR of MN ID: 1 IP: 10.10.1.5 PORT: 12660 Success!
+[0m[33m[server.cc:127] Connect QP with MN ID: 1 IP: 10.10.1.5 PORT: 12660 Success!
+[0m[33m[server.cc:103] Get MR of MN ID: 2 IP: 10.10.1.7 PORT: 12660 Success!
+[0m[33m[server.cc:127] Connect QP with MN ID: 2 IP: 10.10.1.7 PORT: 12660 Success!
+[0m[33m[server.cc:141] Start loading database data...
+[0mWarehouse max occupy slot num: 1
+District max occupy slot num: 1
+Customer max occupy slot num: 1
+CustomerIndex max occupy slot num: 0
+History max occupy slot num: 1
+Order max occupy slot num: 3
+OrderIndex max occupy slot num: 0
+NewOrder max occupy slot num: 3
+OrderLine max occupy slot num: 4
+Stock max occupy slot num: 1
+Item max occupy slot num: 1
+----------------------------------------------------------
+[32m[tpcc_db.cc:208] [Primary] Warehouse table ID: 0
+[0mNumber of initial records: 2
+----------------------------------------------------------
+Number of initial records: 6000
+Number of initial records: 0
+Number of initial records: 6000
+Number of initial records: 6000
+Number of initial records: 0
+Number of initial records: 1800
+Number of initial records: 59779
+Number of initial records: 20000
+Number of initial records: 20
+Number of initial records: 10000
+----------------------------------------------------------
+VNum: 4
+----------------------------------------------------------
+Data area: 6144 MB
+Delta area: 1600 MB
+----------------------------------------------------------
+[33m[server.cc:238] Loading table successfully!
+[0m[33m[server.cc:349] primary hash meta num: 1
+[0m[33m[server.cc:352] backup hash meta num: 10
+[0m[33m[server.cc:281] total meta size(B): 572
+[0m[33m[server.cc:423] Server creates socket success
+[0m[33m[server.cc:431] Server binds socket success
+[0m[33m[server.cc:440] Server listening...
+[0m[33m[server.cc:452] Server accepts success
+[0m[33m[server.cc:463] Server sends hash meta success
+[0m============== Disaggregated Mode ===============
+[33m[server.cc:499] [AcceptReq] Server creates socket success
+[0m[33m[server.cc:507] [AcceptReq] Server binds socket success
+[0m[33m[server.cc:516] [AcceptReq] Server listening...

@@ -1,0 +1,50 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140527504691216 remote_addr=140292853334032 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=140527504691216 remote_addr=140434797113360 remote_rkey=1580032
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140527504691216 remote_addr=140292853334032 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=140527504691216 remote_addr=140434797113360 remote_rkey=1580032
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=140527504691216 remote_addr=139706664308752 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=140527504691216 remote_addr=139706664308752 remote_rkey=16640
+[0mEVENT t_ns=438168476050301 wall_ns=1795612491753287947 name=switch_start device=0
+EVENT t_ns=438168476071090 wall_ns=1795612491753308756 name=dcqp_active device=1
+RECOVERY_STAT mode=FULL correct=1 incorrect=0 reads=1 drained=0 wall_ns=1795612491753530232 fail=0
+EVENT t_ns=438168476831178 wall_ns=1795612491754068874 name=switch_start device=0
+EVENT t_ns=438168476834805 wall_ns=1795612491754072501 name=dcqp_active device=1
+EVENT t_ns=438168476844483 wall_ns=1795612491754082179 name=switch_start device=0
+EVENT t_ns=438168476846477 wall_ns=1795612491754084173 name=dcqp_active device=1
+EVENT t_ns=438168476849683 wall_ns=1795612491754087379 name=switch_start device=0
+EVENT t_ns=438168476851496 wall_ns=1795612491754089192 name=dcqp_active device=1
+EVENT t_ns=438168476856546 wall_ns=1795612491754094242 name=switch_start device=0
+EVENT t_ns=438168476864090 wall_ns=1795612491754101786 name=dcqp_active device=1
+EVENT t_ns=438168476867456 wall_ns=1795612491754105152 name=switch_start device=0
+EVENT t_ns=438168476869330 wall_ns=1795612491754107026 name=dcqp_active device=1
+RECOVERY_STAT mode=FULL correct=1 incorrect=0 reads=1 drained=0 wall_ns=1795612491754641420 fail=0
+RECOVERY_STAT mode=FULL correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795612491754917188 fail=0
+RECOVERY_STAT mode=FULL correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795612491755528577 fail=0
+RECOVERY_STAT mode=FULL correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795612491761727906 fail=0
+RECOVERY_STAT mode=FULL correct=0 incorrect=0 reads=0 drained=0 wall_ns=1795612491762114562 fail=0
+EVENT t_ns=438168492751193 wall_ns=1795612491769988889 name=rc_ready device=1
+EVENT t_ns=438168493034876 wall_ns=1795612491770272572 name=rc_ready device=1
+EVENT t_ns=438168503450066 wall_ns=1795612491780687762 name=rc_ready device=1
+EVENT t_ns=438168503764407 wall_ns=1795612491781002103 name=rc_ready device=1
+EVENT t_ns=438168513091984 wall_ns=1795612491790329680 name=rc_ready device=1
+EVENT t_ns=438168513476606 wall_ns=1795612491790714302 name=rc_ready device=1
+TPCC_CHECK begin snap=29243
+TPCC_CHECK_NOTE w=1 d=1 o=407 kind=ol_extra ol_cnt=13 extra_i_id=7119
+TPCC_CHECK_NOTE w=1 d=3 o=815 kind=ol_extra ol_cnt=7 extra_i_id=3143
+TPCC_CHECK_NOTE w=1 d=4 o=411 kind=ol_extra ol_cnt=7 extra_i_id=9879
+TPCC_CHECK_FAIL w=1 d=5 o=0 kind=district_missing 
+TPCC_CHECK_YTD w=1 w_ytd=45692668.00 sum_d_ytd=41484976.50 delta=4207691.50 dist_fail=1
+TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=0 districts=20 orders=11805 order_missing=0 order_ahead=0 order_bad=0 ol_bad=3 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=1 first=1:5:0 max_ytd_delta=0.00
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 4.34477 4.03104 201.764 5834.27 42.585 484.005
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@6:14:57.txt

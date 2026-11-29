@@ -93,7 +93,13 @@ class RaidTransport : public Transport {
     static constexpr size_t kLanesPerPeer = 4;
     static constexpr size_t kMaxChainSlices = 16;
     static constexpr size_t kInflightCap = 2048;  // power of 2
-    static constexpr size_t kNotifyRingSlots = 256;
+    // Partitioned per-sender notification ring:
+    //   slot 0: atomic sender-bucket allocator (`sender_uid` field at offset 0)
+    //   slots [1 + bucket * kNotifySlotsPerSender ..]: disjoint ring per sender
+    static constexpr size_t kNotifyMaxSenders = 64;
+    static constexpr size_t kNotifySlotsPerSender = 128;
+    static constexpr size_t kNotifyRingSlots =
+        1 + kNotifyMaxSenders * kNotifySlotsPerSender;
     static constexpr raid::core::RegId kNotifyRegionId = 900;
     static constexpr uint64_t kNotifyMagicBase = 0x524149444E544659ULL;
 
@@ -129,6 +135,7 @@ class RaidTransport : public Transport {
         std::array<std::unique_ptr<QueueLane>, kLanesPerPeer> lanes;
         std::mutex notify_mu;
         std::shared_ptr<raid::core::LogicalQueue> notify_q;
+        uint64_t notify_bucket = UINT64_MAX;
         uint64_t next_notify_seq = 1;
     };
 

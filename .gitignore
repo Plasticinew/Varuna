@@ -1,8 +1,6 @@
 # Local CMake builds
 /build/
-tests/motor/build-native/
-tests/motor/build-varuna/
-tests/motor/build-varuna-probe/
+tests/motor/build-*/
 tests/herd_rpc/build/
 tests/gpu_semantic/build/
 tests/mooncake/build/

@@ -1,0 +1,43 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=139974812872720 remote_addr=140547891138576 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=139974812872720 remote_addr=140547891138576 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=139974812872720 remote_addr=139950772969488 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=139974812872720 remote_addr=139950772969488 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=139974812872720 remote_addr=140321051205648 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=139974812872720 remote_addr=140321051205648 remote_rkey=16640
+[0mTPCC_CHECK begin snap=19227
+TPCC_CHECK_YTD w=1 w_ytd=30525412.00 sum_d_ytd=30525413.75 delta=-1.75 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=30492728.00 sum_d_ytd=30492735.50 delta=-7.50 dist_fail=0
+TPCC_CHECK_YTD w=3 w_ytd=30425248.00 sum_d_ytd=30425245.25 delta=2.75 dist_fail=0
+TPCC_CHECK_YTD w=4 w_ytd=30425082.00 sum_d_ytd=30425077.25 delta=4.75 dist_fail=0
+TPCC_CHECK_YTD w=5 w_ytd=30443900.00 sum_d_ytd=30443906.50 delta=-6.50 dist_fail=0
+TPCC_CHECK_YTD w=6 w_ytd=30485550.00 sum_d_ytd=30485550.25 delta=-0.25 dist_fail=0
+TPCC_CHECK_YTD w=7 w_ytd=30493046.00 sum_d_ytd=30493040.75 delta=5.25 dist_fail=0
+TPCC_CHECK_YTD w=8 w_ytd=30428602.00 sum_d_ytd=30428610.00 delta=-8.00 dist_fail=0
+TPCC_CHECK_YTD w=9 w_ytd=30468346.00 sum_d_ytd=30468337.75 delta=8.25 dist_fail=0
+TPCC_CHECK_YTD w=10 w_ytd=30446312.00 sum_d_ytd=30446320.25 delta=-8.25 dist_fail=0
+TPCC_CHECK_YTD w=11 w_ytd=30412744.00 sum_d_ytd=30412744.00 delta=0.00 dist_fail=0
+TPCC_CHECK_YTD w=12 w_ytd=30449232.00 sum_d_ytd=30449240.25 delta=-8.25 dist_fail=0
+TPCC_CHECK_YTD w=13 w_ytd=30387340.00 sum_d_ytd=30387333.75 delta=6.25 dist_fail=0
+TPCC_CHECK_YTD w=14 w_ytd=30491278.00 sum_d_ytd=30491272.75 delta=5.25 dist_fail=0
+TPCC_CHECK_YTD w=15 w_ytd=30482492.00 sum_d_ytd=30482497.00 delta=-5.00 dist_fail=0
+TPCC_CHECK_YTD w=16 w_ytd=30489362.00 sum_d_ytd=30489360.75 delta=1.25 dist_fail=0
+TPCC_CHECK_YTD w=17 w_ytd=30468984.00 sum_d_ytd=30468981.50 delta=2.50 dist_fail=0
+TPCC_CHECK_YTD w=18 w_ytd=30489802.00 sum_d_ytd=30489801.50 delta=0.50 dist_fail=0
+TPCC_CHECK_YTD w=19 w_ytd=30421228.00 sum_d_ytd=30421224.50 delta=3.50 dist_fail=0
+TPCC_CHECK_YTD w=20 w_ytd=30516938.00 sum_d_ytd=30516939.25 delta=-1.25 dist_fail=0
+TPCC_CHECK_YTD w=21 w_ytd=30455778.00 sum_d_ytd=30455757.50 delta=20.50 dist_fail=0
+TPCC_CHECK_YTD w=22 w_ytd=30454588.00 sum_d_ytd=30454600.00 delta=-12.00 dist_fail=0
+TPCC_CHECK_YTD w=23 w_ytd=30444346.00 sum_d_ytd=30444352.50 delta=-6.50 dist_fail=0
+TPCC_CHECK_YTD w=24 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=240 orders=76612 order_missing=0 order_ahead=0 order_bad=0 ol_bad=0 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=20.50
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 3.31367 3.30969 254.178 5963.46 44.0225 523.258

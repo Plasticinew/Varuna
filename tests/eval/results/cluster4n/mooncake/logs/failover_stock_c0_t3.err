@@ -1,0 +1,20 @@
+I1126 07:41:10.599227 298687 transfer_engine_impl.cpp:149] Transfer Engine parseHostNameWithPort. server_name: 10.10.1.4 port: 15300
+I1126 07:41:10.599313 298687 transfer_engine_impl.cpp:216] Transfer Engine RPC using P2P handshake, listening on 10.10.1.4:15093
+I1126 07:41:10.599442 298687 rdma_transport.cpp:267] [RDMA] Relaxed ordering is supported on this host; IBV_ACCESS_RELAXED_ORDERING will be requested for registered memory regions.
+I1126 07:41:10.599465 298687 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_2 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1126 07:41:10.599469 298687 rdma_context.cpp:265] Using SIEVE endpoint store
+I1126 07:41:10.637960 298687 rdma_context.cpp:1615] Find best gid index: 3 on mlx5_2/1 (network state: with network device)
+I1126 07:41:10.639861 298687 rdma_context.cpp:361] RDMA device: mlx5_2, LID: 0, GID: (GID_Index 3) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:03
+I1126 07:41:10.639878 298687 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_3 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1126 07:41:10.639880 298687 rdma_context.cpp:265] Using SIEVE endpoint store
+I1126 07:41:10.643397 298687 rdma_context.cpp:1615] Find best gid index: 4 on mlx5_3/1 (network state: with network device)
+I1126 07:41:10.645262 298687 rdma_context.cpp:361] RDMA device: mlx5_3, LID: 0, GID: (GID_Index 4) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:04
+I1126 07:41:10.645310 298687 transfer_metadata.cpp:61] NIC path intern pool size=1
+E1126 07:41:15.768283 298689 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7f282057f000, length: 16384, dest_addr: 0x7f4ab4580000, local_nic: mlx5_2, peer_nic: 10.10.1.2:16302@mlx5_2, dest_rkey: 588387, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
+E1126 07:41:15.784298 298689 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7f28205bf000, length: 16384, dest_addr: 0x7f4ab45c0000, local_nic: mlx5_2, peer_nic: 10.10.1.2:16302@mlx5_2, dest_rkey: 588387, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
+W1126 07:41:17.674072 298687 multi_transport.cpp:151] Batch 94340329044528 is still busy; cleanup has been deferred
+W1126 07:41:19.674223 298687 multi_transport.cpp:151] Batch 94340329021232 is still busy; cleanup has been deferred
+W1126 07:41:19.694926 298705 multi_transport.cpp:239] Deferred cleanup stopped with 2 busy batch(es); leaving them allocated to avoid blocking shutdown while transport callbacks are still pending
+I1126 07:41:19.694998 298687 transfer_metadata.cpp:830] removeSegmentDesc 10.10.1.4:15093 finish
+W1126 07:41:29.757707 298687 rdma_context.cpp:435] Endpoint reclaim timed out during graceful shutdown; forcing QP destruction
+W1126 07:41:29.765329 298687 rdma_endpoint.cpp:223] Outstanding work requests found, CQ will not be generated

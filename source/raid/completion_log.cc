@@ -173,6 +173,12 @@ Status ServerRegionTable::CompareAndSwap(uint32_t region_id, uint64_t offset, ui
     }
 
     auto* target = reinterpret_cast<uint64_t*>(it->second.ptr + offset);
+    if (!IsCasUid(expected)) {
+        const uint64_t cur = __atomic_load_n(target, __ATOMIC_SEQ_CST);
+        if (IsCasUid(cur)) {
+            return Status::Again("CAS target temporarily claimed by in-flight 2-phase CAS UID");
+        }
+    }
     uint64_t exp = expected;
     __atomic_compare_exchange_n(target, &exp, desired, /*weak=*/false,
                                 __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
@@ -209,11 +215,21 @@ Status ServerRegionTable::FetchAndAdd(uint32_t region_id, uint64_t offset, uint6
     }
 
     auto* target = reinterpret_cast<uint64_t*>(it->second.ptr + offset);
-    uint64_t prev = __atomic_fetch_add(target, add_val, __ATOMIC_SEQ_CST);
-    *old_out = prev;
+    uint64_t cur = __atomic_load_n(target, __ATOMIC_SEQ_CST);
+    while (true) {
+        if (IsCasUid(cur)) {
+            return Status::Again("FAA target temporarily claimed by in-flight 2-phase CAS UID");
+        }
+        const uint64_t desired = cur + add_val;
+        if (__atomic_compare_exchange_n(target, &cur, desired, /*weak=*/false,
+                                        __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+            break;
+        }
+    }
+    *old_out = cur;
 
     if (imm_tag != 0) {
-        RecordLogEntryLocked(channel_id, imm_tag, prev);
+        RecordLogEntryLocked(channel_id, imm_tag, cur);
     }
     return Status::Ok();
 }

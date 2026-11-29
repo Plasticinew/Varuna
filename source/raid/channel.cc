@@ -247,9 +247,16 @@ Status Channel::CompareAndSwap(uint64_t* old_val, uint64_t remote_offset,
 
 Status Channel::FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
                             uint64_t add_val, uint32_t region_id) {
+    return FetchAndAdd(old_val, remote_offset, add_val, region_id,
+                       ToOpSemantics(faa_mode_.load(std::memory_order_acquire)));
+}
+
+Status Channel::FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
+                            uint64_t add_val, uint32_t region_id,
+                            OpSemantics semantics) {
     OpDesc op{};
     op.op = OpType::kFaa;
-    op.semantics = OpSemantics::kExactlyOnce;
+    op.semantics = semantics;
     op.region_id = region_id;
     op.local_buf = old_val;
     op.remote_offset = remote_offset;
@@ -257,6 +264,18 @@ Status Channel::FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
     op.swap_or_add = add_val;
     TransportKind used = TransportKind::kNone;
     return ExecuteOpInternal(op, &used, old_val);
+}
+
+Status Channel::FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
+                            uint64_t add_val, OpSemantics semantics,
+                            uint32_t region_id) {
+    return FetchAndAdd(old_val, remote_offset, add_val, region_id, semantics);
+}
+
+Status Channel::FetchAndAdd(uint64_t* old_val, uint64_t remote_offset,
+                            uint64_t add_val, FaaMode mode,
+                            uint32_t region_id) {
+    return FetchAndAdd(old_val, remote_offset, add_val, region_id, ToOpSemantics(mode));
 }
 
 Status Channel::Submit(const OpDesc& op) {
@@ -372,6 +391,13 @@ void Channel::SetBlindRetransmit(bool enabled) {
     blind_retransmit_.store(enabled);
     if (core_queue_ != nullptr) {
         core_queue_->SetBlindRetransmit(enabled);
+    }
+}
+
+void Channel::SetFaaMode(FaaMode mode) {
+    faa_mode_.store(mode, std::memory_order_release);
+    if (core_queue_ != nullptr) {
+        core_queue_->SetFaaMode(mode);
     }
 }
 

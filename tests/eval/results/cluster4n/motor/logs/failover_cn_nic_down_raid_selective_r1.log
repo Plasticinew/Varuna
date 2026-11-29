@@ -1,0 +1,47 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140340589752336 remote_addr=140411010641936 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140340589752336 remote_addr=140411010641936 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=140340589752336 remote_addr=139815744512016 remote_rkey=1580032
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=140340589752336 remote_addr=139815744512016 remote_rkey=1580032
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=140340589752336 remote_addr=140339235889168 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=140340589752336 remote_addr=140339235889168 remote_rkey=16640
+[0mEVENT t_ns=438056219434976 wall_ns=1795612379496672621 name=switch_start device=0
+EVENT t_ns=438056219458710 wall_ns=1795612379496696396 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=1 incorrect=0 reads=0 drained=1 wall_ns=1795612379496677340 fail=0
+EVENT t_ns=438056221243063 wall_ns=1795612379498480759 name=switch_start device=0
+EVENT t_ns=438056221247351 wall_ns=1795612379498485057 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=48 incorrect=0 reads=2 drained=0 wall_ns=1795612379499169062 fail=0
+EVENT t_ns=438056223098379 wall_ns=1795612379500336075 name=switch_start device=0
+EVENT t_ns=438056223102667 wall_ns=1795612379500340373 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=1 incorrect=0 reads=1 drained=0 wall_ns=1795612379500561579 fail=0
+EVENT t_ns=438056223661457 wall_ns=1795612379500899153 name=switch_start device=0
+EVENT t_ns=438056223666366 wall_ns=1795612379500904062 name=dcqp_active device=1
+EVENT t_ns=438056223674992 wall_ns=1795612379500912688 name=switch_start device=0
+EVENT t_ns=438056223676776 wall_ns=1795612379500914472 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=9 incorrect=0 reads=1 drained=0 wall_ns=1795612379501108817 fail=0
+RECOVERY_STAT mode=SELECTIVE correct=1 incorrect=0 reads=1 drained=0 wall_ns=1795612379501568250 fail=0
+EVENT t_ns=438056224402950 wall_ns=1795612379501640646 name=switch_start device=0
+EVENT t_ns=438056224407659 wall_ns=1795612379501645355 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=16 incorrect=0 reads=1 drained=0 wall_ns=1795612379501866671 fail=0
+EVENT t_ns=438056239770547 wall_ns=1795612379517008253 name=rc_ready device=1
+EVENT t_ns=438056240078896 wall_ns=1795612379517316592 name=rc_ready device=1
+EVENT t_ns=438056251051504 wall_ns=1795612379528289210 name=rc_ready device=1
+EVENT t_ns=438056251405108 wall_ns=1795612379528642804 name=rc_ready device=1
+EVENT t_ns=438056260151683 wall_ns=1795612379537389379 name=rc_ready device=1
+EVENT t_ns=438056260442971 wall_ns=1795612379537680667 name=rc_ready device=1
+TPCC_CHECK begin snap=29464
+TPCC_CHECK_NOTE w=1 d=7 o=409 kind=ol_extra ol_cnt=13 extra_i_id=4311
+TPCC_CHECK_YTD w=1 w_ytd=46244256.00 sum_d_ytd=46195561.50 delta=48694.50 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=20 orders=12742 order_missing=0 order_ahead=0 order_bad=0 ol_bad=1 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=48694.50
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 4.18532 3.94543 203.627 5967.07 49.433 498.071
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@6:13:4.txt

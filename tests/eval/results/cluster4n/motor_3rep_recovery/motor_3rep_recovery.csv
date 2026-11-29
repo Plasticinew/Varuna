@@ -1,0 +1,13 @@
+case_name,warehouses,table_id,table_name,trial,cn_recovery_ms,migrate_kb,rdma_writes,new_attr_bars,new_inserts,zero_tp_blackout_ms
+primary_crash_customer,24,2,Customer,1,60.446,89317.6,5859,5858,0,11.90
+primary_crash_stock,24,8,Stock,1,243.511,377697.0,22545,22544,0,338.86
+backup_crash_customer,24,2,Customer,1,70.875,89349.8,5917,5916,0,9.45
+primary_crash_customer,2,2,Customer,1,23.589,43993.5,1311,1310,0,8.75
+primary_crash_stock,2,8,Stock,1,135.491,306520.0,2840,2839,0,238.13
+backup_crash_customer,2,2,Customer,1,105.766,44020.8,1360,1359,0,-1.00
+primary_crash_customer,24,2,Customer,2,57.990,89033.6,5348,5347,0,19.43
+primary_crash_stock,24,8,Stock,2,243.576,377691.0,22399,22398,0,345.00
+backup_crash_customer,24,2,Customer,2,68.947,89084.2,5439,5438,0,10.26
+primary_crash_customer,2,2,Customer,2,22.806,43896.9,1137,1136,0,13.17
+primary_crash_stock,2,8,Stock,2,135.303,306523.0,2904,2903,0,233.82
+backup_crash_customer,2,2,Customer,2,103.344,43923.5,1185,1184,0,8.05

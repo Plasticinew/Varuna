@@ -1,3 +1,6 @@
 [CMP_DETECT] mode=unilateral_timeout rc_ack_timeout=17 recovery_stall_ms=1234.680 verified_cas=742
 [CMP_DETECT] mode=unilateral_timeout rc_ack_timeout=14 recovery_stall_ms=611.980 verified_cas=620
 [CMP_DETECT] mode=bilateral_push rc_ack_timeout=17 recovery_stall_ms=4.296 verified_cas=551
+[CMP_DETECT] mode=unilateral_timeout rc_ack_timeout=17 recovery_stall_ms=1048.815 verified_cas=1285
+[CMP_DETECT] mode=unilateral_timeout rc_ack_timeout=14 recovery_stall_ms=496.558 verified_cas=1274
+[CMP_DETECT] mode=bilateral_push rc_ack_timeout=17 recovery_stall_ms=8.064 verified_cas=833

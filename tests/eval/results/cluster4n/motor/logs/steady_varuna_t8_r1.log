@@ -1,0 +1,62 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 1600 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=7 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=8 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=9 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=139833548705808 remote_addr=140609257930768 remote_rkey=480768
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=10 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=11 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=12 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=13 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=14 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=15 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=16 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=17 local_addr=139833548705808 remote_addr=140073218478096 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=18 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=19 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=20 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=21 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=22 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=23 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=24 local_addr=139833548705808 remote_addr=139626185527312 remote_rkey=16640
+[0mTPCC_CHECK begin snap=76255
+TPCC_CHECK_YTD w=1 w_ytd=31949134.00 sum_d_ytd=31949172.50 delta=-38.50 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=31812220.00 sum_d_ytd=31812238.50 delta=-18.50 dist_fail=0
+TPCC_CHECK_YTD w=3 w_ytd=31762010.00 sum_d_ytd=31761984.25 delta=25.75 dist_fail=0
+TPCC_CHECK_YTD w=4 w_ytd=31864238.00 sum_d_ytd=31864230.50 delta=7.50 dist_fail=0
+TPCC_CHECK_YTD w=5 w_ytd=31824290.00 sum_d_ytd=31826428.00 delta=-2138.00 dist_fail=0
+TPCC_CHECK_YTD w=6 w_ytd=31928774.00 sum_d_ytd=31928778.00 delta=-4.00 dist_fail=0
+TPCC_CHECK_YTD w=7 w_ytd=31845672.00 sum_d_ytd=31844571.75 delta=1100.25 dist_fail=0
+TPCC_CHECK_YTD w=8 w_ytd=31711526.00 sum_d_ytd=31711537.50 delta=-11.50 dist_fail=0
+TPCC_CHECK_YTD w=9 w_ytd=31885560.00 sum_d_ytd=31884683.75 delta=876.25 dist_fail=0
+TPCC_CHECK_YTD w=10 w_ytd=31856224.00 sum_d_ytd=31859837.50 delta=-3613.50 dist_fail=0
+TPCC_CHECK_YTD w=11 w_ytd=31885166.00 sum_d_ytd=31886412.00 delta=-1246.00 dist_fail=0
+TPCC_CHECK_YTD w=12 w_ytd=31761894.00 sum_d_ytd=31761911.75 delta=-17.75 dist_fail=0
+TPCC_CHECK_YTD w=13 w_ytd=31881262.00 sum_d_ytd=31881261.75 delta=0.25 dist_fail=0
+TPCC_CHECK_YTD w=14 w_ytd=31975990.00 sum_d_ytd=31972235.00 delta=3755.00 dist_fail=0
+TPCC_CHECK_YTD w=15 w_ytd=31827528.00 sum_d_ytd=31826143.50 delta=1384.50 dist_fail=0
+TPCC_CHECK_YTD w=16 w_ytd=31683046.00 sum_d_ytd=31683037.00 delta=9.00 dist_fail=0
+TPCC_CHECK_YTD w=17 w_ytd=31851676.00 sum_d_ytd=31851644.50 delta=31.50 dist_fail=0
+TPCC_CHECK_YTD w=18 w_ytd=31834010.00 sum_d_ytd=31834017.50 delta=-7.50 dist_fail=0
+TPCC_CHECK_YTD w=19 w_ytd=31911402.00 sum_d_ytd=31911435.50 delta=-33.50 dist_fail=0
+TPCC_CHECK_NOTE w=20 d=8 o=379 kind=ol_extra ol_cnt=8 extra_i_id=3771
+TPCC_CHECK_YTD w=20 w_ytd=31753108.00 sum_d_ytd=31753101.00 delta=7.00 dist_fail=0
+TPCC_CHECK_YTD w=21 w_ytd=31856016.00 sum_d_ytd=31855984.25 delta=31.75 dist_fail=0
+TPCC_CHECK_YTD w=22 w_ytd=31743718.00 sum_d_ytd=31743736.75 delta=-18.75 dist_fail=0
+TPCC_CHECK_YTD w=23 w_ytd=31895170.00 sum_d_ytd=31894617.25 delta=552.75 dist_fail=0
+TPCC_CHECK_YTD w=24 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=240 orders=89815 order_missing=0 order_ahead=0 order_bad=0 ol_bad=1 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=3755.00
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 16.4293 16.1711 226.195 5267 34.8076 436.674

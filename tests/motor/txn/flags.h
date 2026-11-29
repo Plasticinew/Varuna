@@ -51,9 +51,15 @@
 #define PROBE_TP 0  // Probing throughput during execution
 #endif
 #define HAVE_COORD_CRASH 0
+#ifndef HAVE_PRIMARY_CRASH
 #define HAVE_PRIMARY_CRASH 0
+#endif
+#ifndef HAVE_BACKUP_CRASH
 #define HAVE_BACKUP_CRASH 0
+#endif
+#ifndef CRASH_TABLE_ID
 #define CRASH_TABLE_ID 2
+#endif
 #define PRIMARY_CRASH -33
 #define BACKUP_CRASH -13
 

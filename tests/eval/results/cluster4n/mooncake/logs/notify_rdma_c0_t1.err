@@ -1,0 +1,985 @@
+I1126 07:41:44.255059 298811 transfer_engine_impl.cpp:149] Transfer Engine parseHostNameWithPort. server_name: 10.10.1.4 port: 15400
+I1126 07:41:44.255141 298811 transfer_engine_impl.cpp:216] Transfer Engine RPC using P2P handshake, listening on 10.10.1.4:16916
+I1126 07:41:44.255278 298811 rdma_transport.cpp:267] [RDMA] Relaxed ordering is supported on this host; IBV_ACCESS_RELAXED_ORDERING will be requested for registered memory regions.
+I1126 07:41:44.255302 298811 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_2 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1126 07:41:44.255307 298811 rdma_context.cpp:265] Using SIEVE endpoint store
+I1126 07:41:44.294100 298811 rdma_context.cpp:1615] Find best gid index: 3 on mlx5_2/1 (network state: with network device)
+I1126 07:41:44.297130 298811 rdma_context.cpp:361] RDMA device: mlx5_2, LID: 0, GID: (GID_Index 3) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:03
+I1126 07:41:44.297144 298811 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_3 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1126 07:41:44.297147 298811 rdma_context.cpp:265] Using SIEVE endpoint store
+I1126 07:41:44.326151 298811 rdma_context.cpp:1615] Find best gid index: 4 on mlx5_3/1 (network state: with network device)
+I1126 07:41:44.331100 298811 rdma_context.cpp:361] RDMA device: mlx5_3, LID: 0, GID: (GID_Index 4) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:04
+I1126 07:41:44.331148 298811 transfer_metadata.cpp:61] NIC path intern pool size=1
+E1126 07:41:48.785799 298814 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7fdf18007000, length: 4096, dest_addr: 0x7f88d0008000, local_nic: mlx5_2, peer_nic: 10.10.1.2:15703@mlx5_2, dest_rkey: 708710, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
+W1126 07:41:49.103757 298811 multi_transport.cpp:151] Batch 94507598477920 is still busy; cleanup has been deferred
+E1126 07:41:53.080204 298814 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7fdf18007000, length: 4096, dest_addr: 0x7f88d0008000, local_nic: mlx5_2, peer_nic: 10.10.1.2:15703@mlx5_2, dest_rkey: 708710, retry_cnt: 1, max_retry_cnt: 9): transport retry counter exceeded
+E1126 07:41:53.141515 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:41:53.141531 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11396,11397], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:41:53.154254 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:41:53.154321 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, pausing peer rail and retrying through an alternate peer RNIC
+W1126 07:41:53.154327 298814 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15703@mlx5_2 error_count=5 pause_ms=30000
+W1126 07:41:53.618836 298811 multi_transport.cpp:151] Batch 94507598436608 is still busy; cleanup has been deferred
+E1126 07:41:56.298128 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:41:56.298151 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11402,11403], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:41:56.315085 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:41:56.315136 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:41:58.133893 298811 multi_transport.cpp:151] Batch 94507598442288 is still busy; cleanup has been deferred
+E1126 07:42:00.454399 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:00.454418 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11479,11480], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:00.473417 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:00.473470 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:02.648978 298811 multi_transport.cpp:151] Batch 94507598426000 is still busy; cleanup has been deferred
+E1126 07:42:03.561488 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:03.561497 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11531,11532], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:03.580727 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:03.580786 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:06.664810 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:06.664827 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11583,11584], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:06.680171 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:06.680224 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:07.164075 298811 multi_transport.cpp:151] Batch 94507598441808 is still busy; cleanup has been deferred
+E1126 07:42:08.741420 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:08.741433 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11646,11647], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:08.757932 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:08.757988 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:10.822021 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:10.822041 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11679,11680], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:10.837584 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:10.837654 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:11.679162 298811 multi_transport.cpp:151] Batch 94507598442176 is still busy; cleanup has been deferred
+E1126 07:42:12.901856 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:12.901875 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11714,11715], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:12.919106 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:12.919173 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:14.983989 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:14.984002 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11756,11757], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:14.998432 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:14.998494 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:16.194249 298811 multi_transport.cpp:151] Batch 94507598436192 is still busy; cleanup has been deferred
+E1126 07:42:17.065804 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:17.065824 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11789,11790], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:17.082187 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:17.082238 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:19.141433 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:19.141453 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11828,11829], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:19.157238 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:19.157297 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:20.709288 298811 multi_transport.cpp:151] Batch 94507598384256 is still busy; cleanup has been deferred
+E1126 07:42:21.189837 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:21.189850 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11866,11867], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:21.206494 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:21.206557 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:23.248780 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:23.248799 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11918,11919], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:23.261901 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:23.261966 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, pausing peer rail and retrying through an alternate peer RNIC
+W1126 07:42:23.261989 298814 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15703@mlx5_2 error_count=5 pause_ms=30000
+W1126 07:42:25.224334 298811 multi_transport.cpp:151] Batch 94507598430880 is still busy; cleanup has been deferred
+E1126 07:42:25.318166 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:25.318181 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11921,11922], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:25.336524 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:25.336591 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:27.398284 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:27.398298 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[11980,11981], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:27.415867 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:27.415928 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:29.479816 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:29.479835 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12009,12010], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:29.495602 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:29.495667 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:29.739399 298811 multi_transport.cpp:151] Batch 94507598458576 is still busy; cleanup has been deferred
+E1126 07:42:31.590700 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:31.590714 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12048,12049], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:31.600813 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:31.600875 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:33.670058 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:33.670079 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12073,12074], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:33.686354 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:33.686412 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:34.254438 298811 multi_transport.cpp:151] Batch 94507598456400 is still busy; cleanup has been deferred
+E1126 07:42:35.718622 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:35.718643 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12127,12128], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:35.735354 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:35.735406 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:37.829828 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:37.829842 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12158,12159], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:37.846832 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:37.846901 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:38.769513 298811 multi_transport.cpp:151] Batch 94507598434224 is still busy; cleanup has been deferred
+E1126 07:42:39.942138 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:39.942157 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12200,12201], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:39.958630 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:39.958683 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:42.054471 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:42.054486 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12237,12238], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:42.071702 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:42.071768 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:43.284601 298811 multi_transport.cpp:151] Batch 94507598457536 is still busy; cleanup has been deferred
+E1126 07:42:44.133878 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:44.133893 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12281,12282], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:44.150005 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:44.150071 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:46.249701 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:46.249730 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12310,12311], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:46.267056 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:46.267127 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:47.799687 298811 multi_transport.cpp:151] Batch 94507598455344 is still busy; cleanup has been deferred
+E1126 07:42:48.358371 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:48.358384 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12347,12348], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:48.365800 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:48.365859 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:50.441627 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:50.441658 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12372,12373], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:50.457840 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:50.457896 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:52.314775 298811 multi_transport.cpp:151] Batch 94507598455776 is still busy; cleanup has been deferred
+E1126 07:42:52.550153 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:52.550169 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12424,12425], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:52.564627 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:52.564692 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:53.606187 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:42:53.606206 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12449,12450], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:53.618571 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:53.618686 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, pausing peer rail and retrying through an alternate peer RNIC
+W1126 07:42:53.618696 298813 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15703@mlx5_3 error_count=5 pause_ms=30000
+E1126 07:42:53.628110 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:53.628122 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12463,12464], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:53.641464 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:53.641607 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:54.663944 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:54.663964 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12473,12474], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:54.673489 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:54.673544 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:54.687677 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:54.687690 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12500,12501], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:54.702471 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:54.702541 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:55.730320 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:55.730346 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12519,12520], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:55.745059 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:55.745108 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:56.785260 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:56.785285 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12537,12538], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:56.794771 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:56.794890 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:42:56.829860 298811 multi_transport.cpp:151] Batch 94507598477120 is still busy; cleanup has been deferred
+E1126 07:42:57.827493 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:57.827507 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12543,12544], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:57.845703 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:57.845764 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:58.883589 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:58.883611 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12570,12571], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:58.895848 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:58.895900 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:42:59.939507 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:42:59.939520 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12589,12590], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:42:59.952445 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:42:59.952589 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:00.999229 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:00.999249 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12607,12608], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:01.012428 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:01.012488 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:01.344942 298811 multi_transport.cpp:151] Batch 94507598430880 is still busy; cleanup has been deferred
+E1126 07:43:02.055922 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:02.055934 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12634,12635], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:02.067729 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:02.067794 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:03.108707 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:03.108722 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12655,12656], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:03.123426 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:03.123492 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:04.167739 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:04.167759 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12671,12672], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:04.185889 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:04.185945 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:05.220100 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:05.220122 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12698,12699], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:05.232213 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:05.232272 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:05.859997 298811 multi_transport.cpp:151] Batch 94507598384256 is still busy; cleanup has been deferred
+E1126 07:43:06.275444 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:06.275453 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12719,12720], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:06.293251 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:06.293313 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:07.331683 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:07.331703 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12746,12747], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:07.340780 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:07.340845 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:08.390769 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:08.390791 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12764,12765], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:08.403210 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:08.403270 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:09.444593 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:09.444617 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12783,12784], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:09.457780 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:09.457862 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:10.375057 298811 multi_transport.cpp:151] Batch 94507598462512 is still busy; cleanup has been deferred
+E1126 07:43:10.499576 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:10.499586 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12810,12811], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:10.511798 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:10.511873 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:11.560102 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:11.560114 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12828,12829], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:11.579231 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:11.579291 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:13.667629 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:13.667652 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12868,12871], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:13.685321 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:13.685379 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:14.727880 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:14.727901 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12886,12887], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:14.739025 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:14.739081 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:14.890157 298811 multi_transport.cpp:151] Batch 94507598455344 is still busy; cleanup has been deferred
+E1126 07:43:15.782029 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:15.782042 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12911,12912], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:15.800227 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:15.800289 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:16.850375 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:16.850399 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12944,12945], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:16.860983 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:16.861045 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:17.889348 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:17.889361 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12969,12970], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:17.900121 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:17.900187 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:18.930454 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:18.930469 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[12994,12995], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:18.940629 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:18.940686 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:19.405244 298811 multi_transport.cpp:151] Batch 94507598434224 is still busy; cleanup has been deferred
+E1126 07:43:19.989830 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:19.989840 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13008,13009], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:20.000630 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:20.000703 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:21.044628 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:21.044641 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13037,13038], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:21.060423 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:21.060560 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:22.098694 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:22.098718 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13058,13059], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:22.113456 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:22.113503 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:23.920337 298811 multi_transport.cpp:151] Batch 94507598457536 is still busy; cleanup has been deferred
+E1126 07:43:24.149452 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:24.149467 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13095,13096], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:24.159483 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:24.159540 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, pausing peer rail and retrying through an alternate peer RNIC
+W1126 07:43:24.159555 298814 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15703@mlx5_2 error_count=5 pause_ms=30000
+E1126 07:43:27.243463 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:27.243474 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13116,13117], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:27.262454 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:27.262599 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:28.435418 298811 multi_transport.cpp:151] Batch 94507598477120 is still busy; cleanup has been deferred
+E1126 07:43:29.317603 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:29.317617 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13168,13169], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:29.325187 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:29.325256 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:32.390501 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:32.390518 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13220,13221], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:32.399257 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:32.399315 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:32.950520 298811 multi_transport.cpp:151] Batch 94507598430880 is still busy; cleanup has been deferred
+E1126 07:43:35.463924 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:35.463949 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13272,13273], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:35.472265 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:35.472321 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:37.465610 298811 multi_transport.cpp:151] Batch 94507598384256 is still busy; cleanup has been deferred
+E1126 07:43:39.557992 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:39.558013 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13324,13325], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:39.569885 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:39.569947 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:41.608659 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:41.608672 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13376,13377], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:41.621480 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:41.621533 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:41.980655 298811 multi_transport.cpp:151] Batch 94507598455344 is still busy; cleanup has been deferred
+E1126 07:43:44.682252 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:44.682263 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13413,13414], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:44.695713 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:44.695766 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:46.495719 298811 multi_transport.cpp:151] Batch 94507598454608 is still busy; cleanup has been deferred
+E1126 07:43:47.750464 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:47.750476 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13465,13466], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:47.764120 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:47.764182 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:50.822315 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:50.822328 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13517,13518], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:50.840488 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:50.840553 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:51.010767 298811 multi_transport.cpp:151] Batch 94507598434224 is still busy; cleanup has been deferred
+E1126 07:43:54.949711 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:43:54.949729 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13586,13587], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:54.961112 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:54.961169 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, pausing peer rail and retrying through an alternate peer RNIC
+W1126 07:43:54.961184 298813 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15703@mlx5_3 error_count=5 pause_ms=30000
+E1126 07:43:54.976946 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:54.976963 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13621,13622], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:54.985805 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:54.985862 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:43:55.525849 298811 multi_transport.cpp:151] Batch 94507598435104 is still busy; cleanup has been deferred
+E1126 07:43:56.003747 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:56.003762 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13627,13628], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:56.016670 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:56.016723 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:57.059260 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:57.059276 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13650,13651], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:57.070159 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:57.070216 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:58.119679 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:58.119694 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13675,13676], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:58.139395 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:58.139456 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:43:59.185256 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:43:59.185272 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13708,13709], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:43:59.201213 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:43:59.201263 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:00.040906 298811 multi_transport.cpp:151] Batch 94507598457536 is still busy; cleanup has been deferred
+E1126 07:44:00.242761 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:00.242776 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13733,13734], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:00.252556 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:00.252620 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:01.297420 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:01.297448 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13753,13754], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:01.311720 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:01.311776 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:02.354842 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:02.354866 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13772,13773], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:02.364634 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:02.364702 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:03.410058 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:03.410080 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13797,13798], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:03.420240 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:03.420305 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:04.555962 298811 multi_transport.cpp:151] Batch 94507598477120 is still busy; cleanup has been deferred
+E1126 07:44:05.511739 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:05.511755 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13817,13818], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:05.521901 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:05.522043 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:06.563835 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:06.563848 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13842,13843], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:06.575245 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:06.575309 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:07.619336 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:07.619352 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13865,13866], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:07.632884 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:07.633025 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:08.679410 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:08.679427 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13881,13882], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:08.699273 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:08.699329 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:09.071077 298811 multi_transport.cpp:151] Batch 94507598431424 is still busy; cleanup has been deferred
+E1126 07:44:09.751379 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:09.751401 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13923,13924], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:09.760950 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:09.761008 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:10.807839 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:10.807863 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13939,13940], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:10.821934 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:10.821997 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:11.861182 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:11.861196 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13966,13967], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:11.871517 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:11.871583 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:13.586160 298811 multi_transport.cpp:151] Batch 94507598430880 is still busy; cleanup has been deferred
+E1126 07:44:14.079748 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:14.079759 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[13987,13988], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:14.088017 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:14.088078 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:15.134752 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:15.134773 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14016,14017], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:15.148406 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:15.148460 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:16.190961 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:16.190974 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14030,14031], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:16.203863 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:16.203930 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:17.246788 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:17.246802 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14051,14052], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:17.259821 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:17.259904 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:18.101279 298811 multi_transport.cpp:151] Batch 94507598455344 is still busy; cleanup has been deferred
+E1126 07:44:18.302744 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:18.302758 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14080,14081], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:18.322299 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:18.322347 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:19.370059 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:19.370085 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14115,14116], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:19.379475 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:19.379532 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:20.428623 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:20.428650 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14138,14139], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:20.443120 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:20.443173 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:21.456965 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:21.456977 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14152,14153], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:21.467061 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:21.467123 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:22.508082 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:22.508107 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14183,14184], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:22.517894 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:22.517952 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:22.616353 298811 multi_transport.cpp:151] Batch 94507598384256 is still busy; cleanup has been deferred
+E1126 07:44:23.532539 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:23.532553 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14202,14203], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:23.542467 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:23.542534 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:25.581771 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:25.581785 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14241,14242], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:25.591789 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:25.591859 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, pausing peer rail and retrying through an alternate peer RNIC
+W1126 07:44:25.591878 298814 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15703@mlx5_2 error_count=5 pause_ms=30000
+W1126 07:44:27.131408 298811 multi_transport.cpp:151] Batch 94507598454608 is still busy; cleanup has been deferred
+E1126 07:44:28.674662 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:28.674683 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14260,14261], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:28.685534 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:28.685585 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:31.646471 298811 multi_transport.cpp:151] Batch 94507598457536 is still busy; cleanup has been deferred
+E1126 07:44:31.745960 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:31.745981 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14320,14321], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:31.763151 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:31.763195 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:34.817824 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:34.817847 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14364,14365], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:34.835048 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:34.835099 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:36.161536 298811 multi_transport.cpp:151] Batch 94507598477120 is still busy; cleanup has been deferred
+E1126 07:44:37.889882 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:37.889896 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14428,14429], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:37.906261 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:37.906406 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:39.937871 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:39.937889 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14468,14469], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:39.949692 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:39.949831 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:40.676632 298811 multi_transport.cpp:151] Batch 94507598431424 is still busy; cleanup has been deferred
+E1126 07:44:43.009835 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:43.009859 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14520,14521], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:43.020525 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:43.020601 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:45.191707 298811 multi_transport.cpp:151] Batch 94507598430880 is still busy; cleanup has been deferred
+E1126 07:44:46.081784 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:46.081805 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14572,14573], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:46.092465 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:46.092525 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:49.153918 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:49.153939 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14611,14612], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:49.165020 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:49.165092 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:49.706784 298811 multi_transport.cpp:151] Batch 94507598455344 is still busy; cleanup has been deferred
+E1126 07:44:53.249912 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:53.249933 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14676,14677], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:53.258899 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:53.258960 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:54.221864 298811 multi_transport.cpp:151] Batch 94507598384256 is still busy; cleanup has been deferred
+E1126 07:44:56.309931 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1126 07:44:56.309949 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14728,14729], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:56.322990 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:56.323045 298813 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_3, pausing peer rail and retrying through an alternate peer RNIC
+W1126 07:44:56.323063 298813 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15703@mlx5_3 error_count=5 pause_ms=30000
+E1126 07:44:57.354274 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.354290 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14782,14783], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.369225 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.369277 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.386955 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.387034 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14788,14789], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.401207 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.401258 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.418963 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.419045 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14794,14795], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.427728 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.427780 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.442637 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.442651 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14800,14801], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.451150 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.451208 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.466289 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.466305 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14806,14807], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.474727 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.474785 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.490209 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.490221 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14812,14813], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.498719 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.498804 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.513717 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.513731 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14818,14819], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.522574 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.522629 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.538690 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.538712 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14824,14825], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.547289 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.547334 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.562074 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.562105 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14830,14831], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.577751 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.577806 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.608945 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.608958 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14836,14837], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.628211 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.628450 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.644550 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.644570 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14842,14843], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.653301 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.653355 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.667567 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.667586 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14848,14849], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.676581 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.676630 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.691473 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.691494 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14854,14855], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.700071 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.700119 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.714429 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.714439 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14860,14861], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.723007 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.723064 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.737275 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.737286 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14866,14867], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.745749 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.745802 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.760210 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.760219 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14872,14873], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.768663 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.768726 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.783396 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.783442 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14878,14879], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.799019 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.799155 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.814357 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.814378 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14884,14885], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.829157 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.829213 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.859503 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.859516 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14896,14897], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.868270 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.868330 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.882742 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.882753 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14902,14903], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.891356 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.891415 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.905427 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.905438 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14908,14909], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.913684 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.913744 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.927951 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.927964 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14914,14915], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.937423 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.937480 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.952114 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.952124 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14920,14921], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.960886 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.961025 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:57.977501 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:57.977526 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14926,14927], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:57.987649 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:57.987718 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.003085 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.003100 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14932,14933], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.020802 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.020955 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.037334 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.037345 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14938,14939], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.051612 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.051676 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.067713 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.067756 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14944,14945], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.076521 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.076574 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.104986 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.105007 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14954,14955], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.113145 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.113195 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.127275 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.127295 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14960,14961], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.136359 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.136405 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.150543 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.150565 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14966,14967], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.158560 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.158612 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.173123 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.173146 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14972,14973], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.181582 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.181630 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.195642 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.195662 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14978,14979], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.203881 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.204010 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.218300 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.218323 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14984,14985], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.233453 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.233515 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.249858 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.249869 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14990,14991], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.264120 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.264178 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.280841 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.280853 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[14996,14997], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.290271 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.290413 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.306324 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.306394 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15002,15003], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.314524 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.314599 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.345480 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.345505 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15008,15009], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.353442 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.353556 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.367837 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.367847 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15014,15015], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.376287 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.376353 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.392409 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.392422 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15020,15021], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.401839 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.401896 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.416100 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.416110 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15026,15027], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.425217 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.425268 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.439898 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.439919 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15032,15033], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.454552 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.454603 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.470191 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.470209 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15038,15039], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.483691 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.483757 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.499401 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.499414 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15044,15045], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.510847 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.510903 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.525389 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.525400 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15050,15051], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.534201 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.534253 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.548571 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.548581 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15056,15057], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.557489 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.557544 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.587309 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.587319 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15062,15063], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.596800 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.596863 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.611147 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.611161 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15068,15069], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.620049 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.620111 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.634013 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.634023 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15085,15086], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.642735 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.642797 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.656563 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.656593 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15091,15092], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.673892 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.673949 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.690471 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.690485 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15097,15098], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.706075 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.706133 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.723390 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.723435 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15103,15104], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.733932 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.733979 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.749191 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.749212 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15109,15110], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.757372 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.757418 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.772328 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.772358 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15115,15116], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.781580 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.781631 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.796892 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.796911 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15121,15122], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.805480 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.805670 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.835851 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.835872 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15127,15128], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.844890 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.844996 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.859259 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.859279 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15135,15137], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.867743 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.867784 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.881897 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.881913 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15143,15144], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.897732 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.897799 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.912935 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.912945 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15149,15150], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.928128 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.928184 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.944357 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.944376 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15155,15156], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.952530 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.952571 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.967089 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.967110 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15161,15162], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.975219 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.975260 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:58.989444 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:58.989464 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15167,15168], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:58.997594 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:58.997684 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.011538 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.011564 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15173,15174], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.019690 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.019742 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.033915 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.033936 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15179,15180], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.042028 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.042182 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+W1126 07:44:59.042671 298811 multi_transport.cpp:151] Batch 94507598460976 is still busy; cleanup has been deferred
+E1126 07:44:59.072434 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.072455 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15185,15186], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.080904 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.080952 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.095584 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.095597 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15191,15192], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.116981 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.117039 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.133241 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.133255 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15197,15198], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.148602 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.148667 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.163875 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.163897 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15203,15204], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.172227 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.172268 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.188977 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.188987 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15209,15210], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.197710 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.197798 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.219566 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.219596 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15215,15216], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.228824 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.228884 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.242828 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.242841 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15221,15222], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.251456 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.251507 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.266047 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.266091 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15227,15228], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.275170 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.275225 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.289593 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.289603 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15233,15234], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.298307 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.298360 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.327867 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.327883 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15239,15240], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.345094 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.345149 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.360368 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.360381 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15245,15246], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.375823 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.375957 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.391376 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.391386 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15257,15258], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.399719 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.399811 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.414930 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.414942 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15263,15264], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.423695 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.423743 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.437743 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.437757 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15269,15270], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.446585 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.446647 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.460546 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.460558 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15275,15276], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.469421 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.469472 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.484150 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.484182 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15281,15282], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.496228 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.496361 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.511133 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.511147 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15287,15288], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.520114 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.520162 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.534770 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.534782 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15293,15294], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.549583 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.549650 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.580344 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.580358 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15299,15300], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.595947 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.596001 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.610926 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.610939 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15306,15307], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.619451 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.619516 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.635231 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.635242 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15313,15314], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.643802 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.643850 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.657968 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.657981 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15319,15320], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.670018 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.670205 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.685310 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.685321 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15325,15326], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.693961 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.694011 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.708135 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.708156 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15331,15332], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.716550 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.716595 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.730641 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.730654 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15337,15338], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.739434 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.739483 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.754031 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.754042 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15343,15344], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.769817 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.769865 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.786923 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.786967 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15349,15350], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.802145 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.802208 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.833202 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.833217 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15355,15356], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.842005 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.842058 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.857123 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.857133 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15361,15362], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.866030 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.866081 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.881255 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.881273 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15367,15368], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.889561 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.889609 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.903779 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.903797 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15373,15374], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.912511 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.912567 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.926785 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.926801 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15379,15380], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.938403 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.938561 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.953572 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.953583 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15385,15386], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.962575 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.962627 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:44:59.977253 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:44:59.977264 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15391,15392], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:44:59.992440 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:44:59.992501 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.008533 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.008579 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15397,15398], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.024163 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.024214 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.040488 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.040499 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15403,15404], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.049297 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.049350 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.079882 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.079892 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15409,15410], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.089330 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.089378 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.103610 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.103631 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15415,15416], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.111922 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.111961 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.125895 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.125936 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15421,15422], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.134392 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.134449 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.148274 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.148291 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15427,15428], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.157384 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.157425 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.171797 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.171810 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15444,15445], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.180678 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.180730 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.194739 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.194751 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15450,15451], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.209688 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.209745 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.225677 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.225689 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15456,15457], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.241465 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.241520 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.257054 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.257066 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15462,15463], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.266479 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.266530 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.282816 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.282868 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15468,15469], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.291708 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.291792 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.322402 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.322423 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15474,15475], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.330627 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.330670 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.345472 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.345484 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15480,15481], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.354398 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.354457 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.369671 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.369690 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15488,15489], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.377415 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.377460 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.391481 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.391494 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15494,15495], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.400487 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.400538 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.415367 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.415402 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15500,15501], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.430953 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.431002 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.446724 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.446780 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15506,15507], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.463863 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.463938 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.481395 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.481405 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15512,15513], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.489692 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.489795 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.505191 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.505204 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15518,15519], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.517474 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.517665 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.532747 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.532765 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15524,15525], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.541491 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.541534 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.571475 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.571488 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15530,15531], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.580252 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.580312 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.594651 298820 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.594672 298820 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15536,15537], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.603157 298820 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.603195 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.617703 298821 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.617717 298821 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15542,15543], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.626515 298821 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.626569 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.640404 298822 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.640424 298822 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15548,15549], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.655370 298822 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.655421 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.671379 298823 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.671458 298823 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15554,15555], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.686849 298823 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.686899 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.702831 298824 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.702842 298824 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15560,15561], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.711478 298824 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.711531 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.727209 298825 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.727232 298825 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15566,15567], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.736477 298825 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.736526 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.750576 298826 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.750589 298826 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15572,15573], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.759102 298826 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.759150 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+E1126 07:45:00.773474 298827 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15703: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:16916@mlx5_2
+E1126 07:45:00.773485 298827 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[15578,15579], endpoint=EndPoint: local 10.10.1.4:16916@mlx5_2 (unconnected)
+I1126 07:45:00.782194 298827 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1126 07:45:00.782332 298814 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15703@mlx5_2, no alternate peer RNIC is available; retrying without pausing peer rail
+I1126 07:45:00.969935 298811 transfer_metadata.cpp:830] removeSegmentDesc 10.10.1.4:16916 finish

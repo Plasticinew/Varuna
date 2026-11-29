@@ -52,26 +52,100 @@ public:
     std::atomic<uint64_t> probes_succeeded{0};
     std::atomic<uint64_t> probes_failed{0};
 
-    // Cross-tier atomic isolation barrier (`IBV_ATOMIC_HCA` vs host CPU `LOCK CMPXCHG`/`XADD`):
-    // Fast path (`tcp_mode_active == false`) incurs zero locking on pure RDMA workloads.
-    // Whenever any queue on this PeerSession enters TransportTier::kTcp or kForceTcp,
-    // `tcp_mode_active` becomes true: RDMA CAS/FAA acquire shared ownership until CQE (PCIe
-    // DRAM commit) while TCP CAS/FAA acquire exclusive ownership and drain prior async RC WRs!
+    // Cross-domain atomic isolation barrier (`IBV_ATOMIC_HCA` across HCAs & host CPU `LOCK`):
+    // - Fast path (`!tcp_mode_active && !multi_remote_hca_active`, i.e., all active RDMA queues
+    //   target a single responder HCA and no queue uses TCP): ZERO locking, 100% hardware-parallel.
+    // - `tcp_mode_active`: at least one queue uses TCP RMA -> single-HCA RDMA atomics acquire
+    //   shared ownership while TCP atomics acquire exclusive ownership and drain prior async RC WRs.
+    // - `multi_remote_hca_active`: active RDMA queues span >1 distinct responder HCA (`remote_nic`,
+    //   e.g. `mlx5_2` + `mlx5_3` under `HashSpreadPolicy` or mid-failover) where `IBV_ATOMIC_HCA`
+    //   caches are per-ASIC rather than `IBV_ATOMIC_GLOB` -> RDMA atomics serialize via exclusive
+    //   ownership until all queues converge back onto a single responder HCA.
     mutable std::shared_mutex tier_atomic_mu;
     std::atomic<bool> tcp_mode_active{false};
+    std::atomic<bool> multi_remote_hca_active{false};
 
-    void RefreshTcpModeFlag() {
-        bool any_tcp = false;
+    class ScopedRdmaAtomicGuard {
+    public:
+        explicit ScopedRdmaAtomicGuard(const std::shared_ptr<PeerSession>& peer)
+            : ScopedRdmaAtomicGuard(peer.get()) {}
+        explicit ScopedRdmaAtomicGuard(PeerSession* peer) {
+            if (peer == nullptr) return;
+            if (peer->multi_remote_hca_active.load(std::memory_order_acquire)) {
+                excl_ = std::unique_lock<std::shared_mutex>(peer->tier_atomic_mu);
+            } else if (peer->tcp_mode_active.load(std::memory_order_acquire)) {
+                sh_ = std::shared_lock<std::shared_mutex>(peer->tier_atomic_mu);
+            }
+        }
+
+        void Release() {
+            if (excl_.owns_lock()) excl_.unlock();
+            if (sh_.owns_lock()) sh_.unlock();
+        }
+
+    private:
+        std::unique_lock<std::shared_mutex> excl_;
+        std::shared_lock<std::shared_mutex> sh_;
+    };
+
+    void PreActivateRoute(QueueId installing_qid,
+                          TransportTier new_tier,
+                          PathId new_path,
+                          TransportPolicy pol) {
+        if (new_tier == TransportTier::kTcp || pol == TransportPolicy::kForceTcp) {
+            tcp_mode_active.store(true, std::memory_order_seq_cst);
+            return;
+        }
+        if ((new_tier != TransportTier::kRdmaRc && new_tier != TransportTier::kRdmaDc) ||
+            !new_path.valid()) {
+            return;
+        }
+        bool introduces_multi_hca = false;
         {
             std::lock_guard<std::mutex> lk(mu);
             for (const auto& kv : queues) {
-                if (kv.second && kv.second->CurrentTier() == TransportTier::kTcp) {
-                    any_tcp = true;
+                if (kv.first == installing_qid || !kv.second) continue;
+                const TransportTier qt = kv.second->CurrentTier();
+                if (qt != TransportTier::kRdmaRc && qt != TransportTier::kRdmaDc) continue;
+                const PathId qp = kv.second->CurrentPath();
+                if (qp.valid() && qp.remote_nic != new_path.remote_nic) {
+                    introduces_multi_hca = true;
                     break;
                 }
             }
         }
+        if (introduces_multi_hca &&
+            !multi_remote_hca_active.exchange(true, std::memory_order_seq_cst)) {
+            std::unique_lock<std::shared_mutex> tlk(tier_atomic_mu);
+            WaitSiblingRcQuiescent(installing_qid);
+        }
+    }
+
+    void RefreshTcpModeFlag() {
+        bool any_tcp = false;
+        int16_t first_remote_nic = -1;
+        bool multi_hca = false;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            for (const auto& kv : queues) {
+                if (!kv.second) continue;
+                const TransportTier qt = kv.second->CurrentTier();
+                if (qt == TransportTier::kTcp) {
+                    any_tcp = true;
+                } else if (qt == TransportTier::kRdmaRc || qt == TransportTier::kRdmaDc) {
+                    const PathId qp = kv.second->CurrentPath();
+                    if (qp.valid()) {
+                        if (first_remote_nic < 0) {
+                            first_remote_nic = qp.remote_nic;
+                        } else if (qp.remote_nic != first_remote_nic) {
+                            multi_hca = true;
+                        }
+                    }
+                }
+            }
+        }
         tcp_mode_active.store(any_tcp, std::memory_order_seq_cst);
+        multi_remote_hca_active.store(multi_hca, std::memory_order_seq_cst);
     }
 
     void WaitSiblingRcQuiescent(QueueId skip_qid) {

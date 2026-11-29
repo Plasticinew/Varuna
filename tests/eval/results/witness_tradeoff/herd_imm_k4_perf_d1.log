@@ -1,0 +1,3 @@
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+PERF system=herd_native depth=1 ops=492868 seconds=2.000000 kops=246.434 p25_ns=3967 p50_ns=3978 p75_ns=3997 p99_ns=4228
+PERF system=herd_varuna depth=1 ops=487379 seconds=2.000003 kops=243.689 p25_ns=4008 p50_ns=4028 p75_ns=4048 p99_ns=4188

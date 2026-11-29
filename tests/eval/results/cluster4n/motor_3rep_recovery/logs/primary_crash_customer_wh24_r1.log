@@ -1,0 +1,41 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 1600 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0msleeping 0.5 seconds...
+primary crashes!
+[33m[recovery.cc:37] Thread: 0 recovers primary of table: 2, old primary MN: 2, new primary MN: 0. Before commit? Yes. Total time consumption (us): 60446
+[0mTPCC_CHECK begin snap=71509
+TPCC_CHECK_YTD w=1 w_ytd=31520460.00 sum_d_ytd=31520453.00 delta=7.00 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=31508190.00 sum_d_ytd=31510772.75 delta=-2582.75 dist_fail=0
+TPCC_CHECK_YTD w=3 w_ytd=31580316.00 sum_d_ytd=31580311.75 delta=4.25 dist_fail=0
+TPCC_CHECK_YTD w=4 w_ytd=31647022.00 sum_d_ytd=31647005.75 delta=16.25 dist_fail=0
+TPCC_CHECK_YTD w=5 w_ytd=31541378.00 sum_d_ytd=31541354.25 delta=23.75 dist_fail=0
+TPCC_CHECK_YTD w=6 w_ytd=31504352.00 sum_d_ytd=31504374.25 delta=-22.25 dist_fail=0
+TPCC_CHECK_YTD w=7 w_ytd=31540910.00 sum_d_ytd=31543761.75 delta=-2851.75 dist_fail=0
+TPCC_CHECK_YTD w=8 w_ytd=31696610.00 sum_d_ytd=31696606.75 delta=3.25 dist_fail=0
+TPCC_CHECK_YTD w=9 w_ytd=31657554.00 sum_d_ytd=31662140.50 delta=-4586.50 dist_fail=0
+TPCC_CHECK_YTD w=10 w_ytd=31623196.00 sum_d_ytd=31627854.25 delta=-4658.25 dist_fail=0
+TPCC_CHECK_YTD w=11 w_ytd=31562422.00 sum_d_ytd=31562434.25 delta=-12.25 dist_fail=0
+TPCC_CHECK_YTD w=12 w_ytd=31642004.00 sum_d_ytd=31641983.25 delta=20.75 dist_fail=0
+TPCC_CHECK_YTD w=13 w_ytd=31550980.00 sum_d_ytd=31553151.50 delta=-2171.50 dist_fail=0
+TPCC_CHECK_YTD w=14 w_ytd=31581126.00 sum_d_ytd=31581132.00 delta=-6.00 dist_fail=0
+TPCC_CHECK_YTD w=15 w_ytd=31574832.00 sum_d_ytd=31572533.75 delta=2298.25 dist_fail=0
+TPCC_CHECK_YTD w=16 w_ytd=31562218.00 sum_d_ytd=31562188.00 delta=30.00 dist_fail=0
+TPCC_CHECK_YTD w=17 w_ytd=31674254.00 sum_d_ytd=31674266.50 delta=-12.50 dist_fail=0
+TPCC_CHECK_YTD w=18 w_ytd=31786132.00 sum_d_ytd=31786129.00 delta=3.00 dist_fail=0
+TPCC_CHECK_YTD w=19 w_ytd=31688130.00 sum_d_ytd=31688124.75 delta=5.25 dist_fail=0
+TPCC_CHECK_YTD w=20 w_ytd=31536218.00 sum_d_ytd=31536254.00 delta=-36.00 dist_fail=0
+TPCC_CHECK_YTD w=21 w_ytd=31576076.00 sum_d_ytd=31576079.25 delta=-3.25 dist_fail=0
+TPCC_CHECK_YTD w=22 w_ytd=31666012.00 sum_d_ytd=31672597.75 delta=-6585.75 dist_fail=0
+TPCC_CHECK_YTD w=23 w_ytd=31556698.00 sum_d_ytd=31557189.50 delta=-491.50 dist_fail=0
+TPCC_CHECK_YTD w=24 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=240 orders=87487 order_missing=0 order_ahead=0 order_bad=0 ol_bad=0 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=6585.75
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 18.6471 15.9413 212.459 4969.48 29.691 407.857
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@7:11:53.txt

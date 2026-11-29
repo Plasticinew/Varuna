@@ -1,0 +1,30 @@
+--- run 1 ---
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+CORRECT_BURST slots=16
+CORRECT system=herd_native trials=640 correct=295 duplicate=0 lost=345 mismatch=0
+CORRECT system=herd_blind trials=640 correct=345 duplicate=295 lost=0 mismatch=0
+CORRECT system=herd_varuna trials=640 correct=640 duplicate=0 lost=0 mismatch=0
+--- run 2 ---
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+CORRECT_BURST slots=16
+CORRECT system=herd_native trials=640 correct=295 duplicate=0 lost=345 mismatch=0
+CORRECT system=herd_blind trials=640 correct=345 duplicate=295 lost=0 mismatch=0
+CORRECT system=herd_varuna trials=640 correct=640 duplicate=0 lost=0 mismatch=0
+--- run 3 ---
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+CORRECT_BURST slots=16
+CORRECT system=herd_native trials=640 correct=295 duplicate=0 lost=345 mismatch=0
+CORRECT system=herd_blind trials=640 correct=345 duplicate=295 lost=0 mismatch=0
+CORRECT system=herd_varuna trials=640 correct=640 duplicate=0 lost=0 mismatch=0
+--- run 4 ---
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+CORRECT_BURST slots=16
+CORRECT system=herd_native trials=640 correct=295 duplicate=0 lost=345 mismatch=0
+CORRECT system=herd_blind trials=640 correct=345 duplicate=295 lost=0 mismatch=0
+CORRECT system=herd_varuna trials=640 correct=640 duplicate=0 lost=0 mismatch=0
+--- run 5 ---
+PATH runtime=raid_core dc_mode=ALWAYS dev=mlx5_2 backup=mlx5_2
+CORRECT_BURST slots=16
+CORRECT system=herd_native trials=640 correct=295 duplicate=0 lost=345 mismatch=0
+CORRECT system=herd_blind trials=640 correct=345 duplicate=295 lost=0 mismatch=0
+CORRECT system=herd_varuna trials=640 correct=640 duplicate=0 lost=0 mismatch=0

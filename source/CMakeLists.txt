@@ -77,6 +77,12 @@ target_link_libraries(recover_correct zQP )
 add_executable(raid_micro ${CMAKE_SOURCE_DIR}/tests/eval/raid_micro.cc)
 target_link_libraries(raid_micro raid)
 
+add_executable(raid_faa_bench ${CMAKE_SOURCE_DIR}/tests/eval/raid_faa_bench.cc)
+target_link_libraries(raid_faa_bench raid)
+
+add_executable(raid_cluster_eval ${CMAKE_SOURCE_DIR}/tests/eval/raid_cluster_eval.cc)
+target_link_libraries(raid_cluster_eval raid)
+
 install(TARGETS zQP
         ARCHIVE DESTINATION lib
         LIBRARY DESTINATION lib

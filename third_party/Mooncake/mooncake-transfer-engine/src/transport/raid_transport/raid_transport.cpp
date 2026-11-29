@@ -18,6 +18,7 @@
 #include "common.h"
 #include "config.h"
 #include "error.h"
+#include "raid/completion_log.h"
 #include "raid/core/dc_bridge_mlx5.h"
 
 namespace mooncake {
@@ -805,8 +806,22 @@ int RaidTransport::sendRaidNotify(
     }
 
     std::lock_guard<std::mutex> nlk(pcs->notify_mu);
+    if (pcs->notify_bucket == UINT64_MAX) {
+        uint64_t allocated = 0;
+        raid::Status fst = pcs->notify_q->FetchAndAddCas(
+            &allocated, /*remote_offset=*/0, /*add_val=*/1, kNotifyRegionId);
+        if (!fst.ok()) {
+            LOG(ERROR) << "RaidTransport::sendRaidNotify bucket FAA failed: "
+                       << fst.ToString();
+            return ERR_ENDPOINT;
+        }
+        pcs->notify_bucket = allocated % kNotifyMaxSenders;
+    }
+
     const uint64_t seq = pcs->next_notify_seq++;
-    const size_t ring_slot = static_cast<size_t>(seq - 1) % kNotifyRingSlots;
+    const size_t ring_slot =
+        1 + static_cast<size_t>(pcs->notify_bucket) * kNotifySlotsPerSender +
+        (static_cast<size_t>(seq - 1) % kNotifySlotsPerSender);
     const uint64_t uid =
         (static_cast<uint64_t>(local_node_id_) << 32) | (seq & 0xFFFFFFFFULL);
 
@@ -833,10 +848,19 @@ int RaidTransport::sendRaidNotify(
 }
 
 void RaidTransport::notifyPollLoop() {
-    std::array<uint64_t, kNotifyRingSlots> last_seen{};
+    std::vector<uint64_t> last_seen(kNotifyRingSlots, 0);
+    size_t active_buckets = 0;
     while (notify_running_.load(std::memory_order_acquire)) {
+        const uint64_t raw_buckets =
+            __atomic_load_n(&notify_ring_[0].sender_uid, __ATOMIC_ACQUIRE);
+        if (!raid::IsCasUid(raw_buckets) && raw_buckets > active_buckets) {
+            active_buckets = std::min<size_t>(static_cast<size_t>(raw_buckets),
+                                              kNotifyMaxSenders);
+        }
+
         int delivered = 0;
-        for (size_t i = 0; i < kNotifyRingSlots; ++i) {
+        const size_t scan_end = 1 + active_buckets * kNotifySlotsPerSender;
+        for (size_t i = 1; i < scan_end; ++i) {
             NotifyWireSlot& slot = notify_ring_[i];
             const uint64_t magic =
                 __atomic_load_n(&slot.commit_magic, __ATOMIC_ACQUIRE);

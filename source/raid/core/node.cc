@@ -19,6 +19,23 @@ constexpr QueueId kProbeQueueIdFlag = (1ull << 62);
 constexpr uint32_t kImmRecvBatchDepth = 1920;
 constexpr uint32_t kImmRepostCoalesce = 64;
 
+bool ResolveImmWorkersEnabled(const NodeConfig& cfg) {
+    if (cfg.disable_imm_workers) {
+        return false;
+    }
+    if (const char* env = std::getenv("RAID_IMM_SHARDS")) {
+        if (std::atoi(env) == 0) {
+            return false;
+        }
+    }
+    if (const char* env = std::getenv("RAID_ONESIDED_WITNESS")) {
+        if (env[0] != '\0' && std::strcmp(env, "0") != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 uint32_t ResolveConfiguredImmShards(uint32_t cfg_val) {
     if (const char* env = std::getenv("RAID_IMM_SHARDS")) {
         const int parsed = std::atoi(env);
@@ -241,7 +258,10 @@ Status Node::Create(const NodeConfig& cfg, std::unique_ptr<Node>* out) {
     std::unique_ptr<Node> node(new Node(cfg));
 
     // Open all configured local RDMA NICs via pure libibverbs (zero rdma_cm).
-    node->imm_shards_per_nic_ = ResolveConfiguredImmShards(node->config_.imm_cq_shards_per_nic);
+    node->imm_workers_enabled_ = ResolveImmWorkersEnabled(node->config_);
+    node->imm_shards_per_nic_ = node->imm_workers_enabled_
+                                    ? ResolveConfiguredImmShards(node->config_.imm_cq_shards_per_nic)
+                                    : 1u;
     node->local_nics_.resize(node->config_.nics.size());
     node->imm_shards_.resize(node->config_.nics.size());
     for (size_t i = 0; i < node->config_.nics.size(); ++i) {
@@ -552,6 +572,11 @@ void Node::ImmCqWorkerLoop(size_t nic_idx, uint32_t shard_idx) {
         imm_shards_[nic_idx][shard_idx]->rcq == nullptr) {
         return;
     }
+    {
+        char tname[16];
+        std::snprintf(tname, sizeof(tname), "raid_imm_%zu_%u", nic_idx, shard_idx);
+        (void)pthread_setname_np(pthread_self(), tname);
+    }
     const bool should_pin =
         config_.pin_imm_workers ||
         (std::getenv("RAID_PIN_IMM") != nullptr && std::atoi(std::getenv("RAID_PIN_IMM")) == 1);
@@ -841,10 +866,12 @@ Status Node::Start() {
         }
     }
 
-    imm_workers_.reserve(local_nics_.size() * imm_shards_per_nic_);
-    for (size_t i = 0; i < local_nics_.size(); ++i) {
-        for (uint32_t s = 0; s < imm_shards_per_nic_; ++s) {
-            imm_workers_.emplace_back(&Node::ImmCqWorkerLoop, this, i, s);
+    if (imm_workers_enabled_) {
+        imm_workers_.reserve(local_nics_.size() * imm_shards_per_nic_);
+        for (size_t i = 0; i < local_nics_.size(); ++i) {
+            for (uint32_t s = 0; s < imm_shards_per_nic_; ++s) {
+                imm_workers_.emplace_back(&Node::ImmCqWorkerLoop, this, i, s);
+            }
         }
     }
 
@@ -1163,6 +1190,22 @@ static std::vector<PathCandidate> BuildCandidates(
     return out;
 }
 
+static void AdjustCandidateLoad(std::vector<PathCandidate>* candidates,
+                                PathId old_path,
+                                PathId new_path) {
+    if (candidates == nullptr || old_path == new_path) {
+        return;
+    }
+    for (auto& c : *candidates) {
+        if (old_path.valid() && c.path == old_path && c.active_queues > 0) {
+            c.active_queues--;
+        }
+        if (new_path.valid() && c.path == new_path) {
+            c.active_queues++;
+        }
+    }
+}
+
 Status Node::OpenQueue(NodeId peer_id,
                        std::shared_ptr<LogicalQueue>* out,
                        QueueId explicit_queue_id) {
@@ -1277,7 +1320,7 @@ Status Node::OpenQueueBatch(NodeId peer_id,
     for (size_t off = 0; off < created.size(); off += kOpenChunk) {
         const size_t n = std::min(kOpenChunk, created.size() - off);
         const auto local_descs = SnapshotLocalNicDescs();
-        const auto candidates = BuildCandidates(local_descs, peer, pol);
+        auto candidates = BuildCandidates(local_descs, peer, pol);
 
         std::vector<std::shared_ptr<LogicalQueue>> rc_qs;
         std::vector<PathId> rc_paths;
@@ -1291,6 +1334,7 @@ Status Node::OpenQueueBatch(NodeId peer_id,
             const PathId chosen =
                 pol.select_path ? pol.select_path(candidates, PathId{}, q->queue_id()) : PathId{};
             if (chosen.valid()) {
+                AdjustCandidateLoad(&candidates, PathId{}, chosen);
                 rc_qs.push_back(q);
                 rc_paths.push_back(chosen);
                 rc_epochs.push_back(1);
@@ -1348,6 +1392,12 @@ Status Node::OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
     std::vector<std::shared_ptr<LogicalQueue::RcRouteInstance>> local_insts(queues.size());
     std::vector<QpEndpointInfo> local_eps(queues.size());
 
+    auto clear_pending_upto = [&](size_t count) {
+        for (size_t k = 0; k < count; ++k) {
+            queues[k]->ClearPendingOpenEpoch(new_epochs[k]);
+        }
+    };
+
     for (size_t i = 0; i < queues.size(); ++i) {
         if (queues[i]->PendingOpenEpoch() != new_epochs[i]) {
             (void)queues[i]->TryReserveOpenEpoch(new_epochs[i]);
@@ -1355,6 +1405,7 @@ Status Node::OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
         const PathId path = target_paths[i];
         if (!path.valid() || static_cast<size_t>(path.local_nic) >= local_nics_.size() ||
             static_cast<size_t>(path.remote_nic) >= remote_descs.size()) {
+            clear_pending_upto(i + 1);
             return Status::InvalidArgument("Invalid PathId in OpenRcBatchOnPath");
         }
         auto& ldev = local_nics_[path.local_nic];
@@ -1371,24 +1422,30 @@ Status Node::OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
         inst->imm_shard = static_cast<uint16_t>(imm_shard);
         if (!CreateSingleThreadedSendCq(ldev.ctx, 512, imm_shard, &inst->scq_ex, &inst->scq) ||
             inst->scq == nullptr || shared_rcq == nullptr) {
+            clear_pending_upto(i + 1);
             return Status::TransportError("ibv_create_cq failed");
         }
 
         RcQpCreateAttrs cattrs{};
         cattrs.max_send_wr = 512;
-        cattrs.max_recv_wr = 2048;
+        cattrs.max_recv_wr = imm_workers_enabled_ ? 2048 : 16;
         Status st = CreateFullDuplexRcQp(ldev.pd, inst->scq, shared_rcq, cattrs, &inst->qp);
         if (!st.ok()) {
+            clear_pending_upto(i + 1);
             return st;
         }
         st = TransitionRcQpToInit(inst->qp, ldesc.port_num);
         if (!st.ok()) {
+            clear_pending_upto(i + 1);
             return st;
         }
-        inst->route_id = RegisterImmRoute(queues[i], inst);
-        st = PostImmRecvs(inst->qp, kImmRecvBatchDepth, inst->route_id);
-        if (!st.ok()) {
-            return st;
+        if (imm_workers_enabled_) {
+            inst->route_id = RegisterImmRoute(queues[i], inst);
+            st = PostImmRecvs(inst->qp, kImmRecvBatchDepth, inst->route_id);
+            if (!st.ok()) {
+                clear_pending_upto(i + 1);
+                return st;
+            }
         }
 
         QpEndpointInfo ep{};
@@ -1625,12 +1682,12 @@ void Node::HandleQpOpenReq(NodeId src_node, uint64_t corr_id, const QpOpenBatchR
 
         RcQpCreateAttrs cattrs{};
         cattrs.max_send_wr = 512;
-        cattrs.max_recv_wr = 2048;
+        cattrs.max_recv_wr = imm_workers_enabled_ ? 2048 : 16;
         Status st = (inst->scq && shared_rcq)
                         ? CreateFullDuplexRcQp(ldev.pd, inst->scq, shared_rcq, cattrs, &inst->qp)
                         : Status::TransportError("cq alloc failed");
         if (st.ok()) st = TransitionRcQpToInit(inst->qp, ldesc.port_num);
-        if (st.ok()) {
+        if (st.ok() && imm_workers_enabled_) {
             inst->route_id = RegisterImmRoute(q, inst);
             st = PostImmRecvs(inst->qp, kImmRecvBatchDepth, inst->route_id);
         }
@@ -1820,7 +1877,9 @@ void Node::OnControlMessage(const ControlMessage& msg) {
         case CtrlOpcode::kNicEvent: {
             NicEventMsg ev{};
             if (DecodeNicEvent(msg.payload.data(), msg.payload.size(), &ev).ok()) {
-                HandleRemoteNicEvent(ev);
+                std::lock_guard<std::mutex> lk(qp_req_mu_);
+                qp_req_tasks_.push_back([this, ev]() { HandleRemoteNicEvent(ev); });
+                qp_req_cv_.notify_one();
             }
             break;
         }
@@ -1992,7 +2051,7 @@ void Node::RebuildDcQueuesInBatches(const std::shared_ptr<PeerSession>& peer,
     size_t offset = 0;
     while (offset < queues.size() && running_.load()) {
         const auto local_descs = SnapshotLocalNicDescs();
-        const auto candidates = BuildCandidates(local_descs, peer, pol);
+        auto candidates = BuildCandidates(local_descs, peer, pol);
 
         std::vector<std::shared_ptr<LogicalQueue>> batch_q;
         std::vector<PathId> batch_paths;
@@ -2006,12 +2065,13 @@ void Node::RebuildDcQueuesInBatches(const std::shared_ptr<PeerSession>& peer,
             if (!q || q->CurrentTier() != TransportTier::kRdmaDc) {
                 continue;
             }
+            const PathId cur_p = q->CurrentPath();
             const PathId target =
-                pol.select_path ? pol.select_path(candidates, q->CurrentPath(), q->queue_id())
-                                : q->CurrentPath();
+                pol.select_path ? pol.select_path(candidates, cur_p, q->queue_id()) : cur_p;
             if (!target.valid()) {
                 continue;
             }
+            AdjustCandidateLoad(&candidates, cur_p, target);
             batch_q.push_back(q);
             batch_paths.push_back(target);
             batch_epochs.push_back(q->CurrentEpoch() + 1);
@@ -2111,21 +2171,30 @@ void Node::OnLocalNicEvent(const NicMonitorEvent& ev) {
             const std::string rsn = "local_nic_down:" + ev.trigger;
             if (ShouldUseDcBridge(affected.size())) {
                 const uint64_t t0 = SteadyUs();
-                const auto candidates = BuildCandidates(local_descs, peer, pol);
+                auto candidates = BuildCandidates(local_descs, peer, pol);
                 std::vector<std::shared_ptr<LogicalQueue>> bridged_dc;
                 bool any_unbridged = false;
 
                 peer->batch_switch_inflight.fetch_add(1);
+                // Fence all affected dead RC QPs upfront so no sibling worker can post a
+                // 500ms-stalling atomic on an unfenced dead QP while holding `tier_atomic_mu`
+                // during `multi_remote_hca_active` DC bridge installation.
                 for (const auto& q : affected) {
-                    if (q->CurrentPath().local_nic != broken_local) {
+                    if (q->CurrentPath().local_nic == broken_local) {
+                        q->FenceCurrentRcImmediately();
+                    }
+                }
+                for (const auto& q : affected) {
+                    const PathId cur_p = q->CurrentPath();
+                    if (cur_p.local_nic != broken_local) {
                         continue;
                     }
                     const PathId next_path =
-                        pol.select_path
-                            ? pol.select_path(candidates, q->CurrentPath(), q->queue_id())
-                            : PathId{};
+                        pol.select_path ? pol.select_path(candidates, cur_p, q->queue_id())
+                                        : PathId{};
                     if (next_path.valid() &&
                         dc_plugin_->HasUsablePath(peer->peer_node_id, next_path)) {
+                        AdjustCandidateLoad(&candidates, cur_p, next_path);
                         const uint64_t next_ep = q->CurrentEpoch() + 1;
                         // `InstallActiveRoute` atomically installs `kRdmaDc` AND fences the old
                         // RC route under `route_mu_`, avoiding premature data-path double-switches.
@@ -2234,21 +2303,30 @@ void Node::HandleRemoteNicEvent(const NicEventMsg& ev) {
                 }
                 const uint64_t t0 = SteadyUs();
                 const auto local_descs = SnapshotLocalNicDescs();
-                const auto candidates = BuildCandidates(local_descs, peer, pol);
+                auto candidates = BuildCandidates(local_descs, peer, pol);
                 std::vector<std::shared_ptr<LogicalQueue>> bridged_dc;
                 bool any_unbridged = false;
 
                 peer->batch_switch_inflight.fetch_add(1);
+                // Fence all affected dead RC QPs upfront so no sibling worker can post a
+                // 500ms-stalling atomic on an unfenced dead QP while holding `tier_atomic_mu`
+                // during `multi_remote_hca_active` DC bridge installation.
                 for (const auto& q : affected) {
-                    if (q->CurrentPath().remote_nic != broken_remote) {
+                    if (q->CurrentPath().remote_nic == broken_remote) {
+                        q->FenceCurrentRcImmediately();
+                    }
+                }
+                for (const auto& q : affected) {
+                    const PathId cur_p = q->CurrentPath();
+                    if (cur_p.remote_nic != broken_remote) {
                         continue;
                     }
                     const PathId next_path =
-                        pol.select_path
-                            ? pol.select_path(candidates, q->CurrentPath(), q->queue_id())
-                            : PathId{};
+                        pol.select_path ? pol.select_path(candidates, cur_p, q->queue_id())
+                                        : PathId{};
                     if (next_path.valid() &&
                         dc_plugin_->HasUsablePath(peer->peer_node_id, next_path)) {
+                        AdjustCandidateLoad(&candidates, cur_p, next_path);
                         const uint64_t next_ep = q->CurrentEpoch() + 1;
                         q->InstallActiveRoute(nullptr, TransportTier::kRdmaDc, next_path, next_ep,
                                               rsn + "->dc_bridge", /*is_rebalance=*/false,
@@ -2361,7 +2439,7 @@ Status Node::SwitchAffectedQueues(const std::shared_ptr<PeerSession>& peer,
     constexpr size_t kSwitchChunk = 64;
     for (int attempt = 0; attempt < 3; ++attempt) {
         const auto local_descs = SnapshotLocalNicDescs();
-        const auto candidates = BuildCandidates(local_descs, peer, pol);
+        auto candidates = BuildCandidates(local_descs, peer, pol);
 
         std::vector<std::shared_ptr<LogicalQueue>> to_open_rc;
         std::vector<PathId> target_paths;
@@ -2372,11 +2450,12 @@ Status Node::SwitchAffectedQueues(const std::shared_ptr<PeerSession>& peer,
             if (q->CurrentEpoch() > expected_epochs[i]) {
                 continue;
             }
+            const PathId cur_p = q->CurrentPath();
             const PathId next_path =
-                pol.select_path ? pol.select_path(candidates, q->CurrentPath(), q->queue_id())
-                                : PathId{};
+                pol.select_path ? pol.select_path(candidates, cur_p, q->queue_id()) : PathId{};
             const uint64_t next_ep = expected_epochs[i] + 1 + static_cast<uint64_t>(attempt);
             if (next_path.valid()) {
+                AdjustCandidateLoad(&candidates, cur_p, next_path);
                 to_open_rc.push_back(q);
                 target_paths.push_back(next_path);
                 new_epochs.push_back(next_ep);
@@ -2440,6 +2519,9 @@ Status Node::SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
         return Status::InvalidArgument("Null queue in SwitchSingleQueue");
     }
     if (q->CurrentEpoch() != expected_epoch) {
+        if (fence_remote_explicitly) {
+            FenceRemoteQueueEpoch(q->peer_->peer_node_id, q->queue_id(), expected_epoch);
+        }
         return Status::Ok();
     }
 
@@ -2448,34 +2530,26 @@ Status Node::SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
 
     // Coalesce onto an already-running PeerSession batch switch if one is in flight!
     if (q->peer_->batch_switch_inflight.load() > 0) {
-        std::unique_lock<std::mutex> slk(q->peer_->switch_mu);
-        q->peer_->switch_cv.wait_for(slk, std::chrono::milliseconds(5000), [&]() {
-            return !running_.load() || q->CurrentEpoch() != expected_epoch ||
-                   q->peer_->batch_switch_inflight.load() == 0;
-        });
+        {
+            std::unique_lock<std::mutex> slk(q->peer_->switch_mu);
+            q->peer_->switch_cv.wait_for(slk, std::chrono::milliseconds(5000), [&]() {
+                return !running_.load() || q->CurrentEpoch() != expected_epoch ||
+                       q->peer_->batch_switch_inflight.load() == 0;
+            });
+        }
         if (q->CurrentEpoch() != expected_epoch) {
+            if (fence_remote_explicitly) {
+                FenceRemoteQueueEpoch(q->peer_->peer_node_id, q->queue_id(), expected_epoch);
+            }
             return Status::Ok();
         }
     }
 
-    // Fence-Before-Replay Invariant: on silent blackholes, explicitly fence peer's old RC QP!
+    // Fence-and-Drain-Before-Replay Invariant: unconditionally fence responder's old RC QP and
+    // drain its inbound IMM CQ before the initiator inspects `inbound_log_` or replays, even when
+    // `kNicEvent(kDown)` already arrived (since `OnLocalNicEvent` broadcasts before `DrainImmCqOnce`).
     if (fence_remote_explicitly) {
-        const PathId old_p = q->CurrentPath();
-        bool remote_already_down = false;
-        if (old_p.valid()) {
-            std::lock_guard<std::mutex> lock(q->peer_->mu);
-            if (static_cast<size_t>(old_p.remote_nic) < q->peer_->remote_nics.size()) {
-                remote_already_down =
-                    (q->peer_->remote_nics[old_p.remote_nic].state == NicState::kDown);
-            }
-        }
-        if (!remote_already_down) {
-            CtrlOpcode fop{};
-            std::vector<uint8_t> fbuf;
-            (void)ctrl_mux_->SendRequest(
-                q->peer_->peer_node_id, CtrlOpcode::kQpFence,
-                EncodeQpFence({q->queue_id(), expected_epoch}), &fop, &fbuf, 500);
-        }
+        FenceRemoteQueueEpoch(q->peer_->peer_node_id, q->queue_id(), expected_epoch);
     }
 
     if (q->CurrentEpoch() != expected_epoch) {
@@ -2528,7 +2602,9 @@ Status Node::SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
         const PathId next_path =
             pol.select_path ? pol.select_path(candidates, q->CurrentPath(), q->queue_id())
                             : PathId{};
-        const uint64_t next_ep = expected_epoch + 1 + static_cast<uint64_t>(attempt);
+        const uint64_t base_ep =
+            std::max({expected_epoch, q->CurrentEpoch(), q->PendingOpenEpoch()});
+        const uint64_t next_ep = base_ep + 1 + static_cast<uint64_t>(attempt);
 
         if (!next_path.valid()) {
             break;
@@ -2723,7 +2799,11 @@ bool Node::ProbeAndRebalancePeerOnce(const std::shared_ptr<PeerSession>& peer,
         }
     }
 
-    const auto candidates = BuildCandidates(local_descs, peer, pol);
+    if (peer->batch_switch_inflight.load() > 0) {
+        return false;
+    }
+
+    auto candidates = BuildCandidates(local_descs, peer, pol);
     std::vector<std::shared_ptr<LogicalQueue>> qs;
     {
         std::lock_guard<std::mutex> lock(peer->mu);
@@ -2738,6 +2818,9 @@ bool Node::ProbeAndRebalancePeerOnce(const std::shared_ptr<PeerSession>& peer,
     std::vector<std::shared_ptr<LogicalQueue>> reb_qs;
     std::vector<PathId> reb_paths;
     std::vector<uint64_t> reb_epochs;
+    std::vector<std::shared_ptr<LogicalQueue>> fail_qs;
+    std::vector<PathId> fail_paths;
+    std::vector<uint64_t> fail_epochs;
     bool any_rebalanced = false;
 
     for (const auto& q : qs) {
@@ -2768,22 +2851,52 @@ bool Node::ProbeAndRebalancePeerOnce(const std::shared_ptr<PeerSession>& peer,
         }
         if (best_cand != nullptr && pol.should_rebalance &&
             pol.should_rebalance(cur_cand, *best_cand, cur_tier)) {
-            reb_qs.push_back(q);
-            reb_paths.push_back(best_path);
-            reb_epochs.push_back(q->CurrentEpoch() + 1);
-            if (reb_qs.size() >= batch_cap) {
-                if (OpenRcBatchOnPath(peer, reb_qs, reb_paths, reb_epochs, "auto_rebalance",
-                                      /*is_rebalance=*/true)
-                        .ok()) {
-                    any_rebalanced = true;
+            // Never enter the Quiesce Barrier (`is_rebalance=true`) when switching off a broken RC
+            // path: in-flight ops on a dead NIC would stall until RC ack timeout instead of
+            // fencing immediately!
+            const bool broken_rc_failover =
+                (cur_tier == TransportTier::kRdmaRc) &&
+                (cur_cand == nullptr || !cur_cand->IsUsableRdma());
+            AdjustCandidateLoad(&candidates, IsRdmaTier(cur_tier) ? cur_path : PathId{}, best_path);
+            if (broken_rc_failover) {
+                fail_qs.push_back(q);
+                fail_paths.push_back(best_path);
+                fail_epochs.push_back(q->CurrentEpoch() + 1);
+                if (fail_qs.size() >= batch_cap) {
+                    if (OpenRcBatchOnPath(peer, fail_qs, fail_paths, fail_epochs, "auto_failover",
+                                          /*is_rebalance=*/false)
+                            .ok()) {
+                        any_rebalanced = true;
+                    }
+                    fail_qs.clear();
+                    fail_paths.clear();
+                    fail_epochs.clear();
                 }
-                reb_qs.clear();
-                reb_paths.clear();
-                reb_epochs.clear();
+            } else {
+                reb_qs.push_back(q);
+                reb_paths.push_back(best_path);
+                reb_epochs.push_back(q->CurrentEpoch() + 1);
+                if (reb_qs.size() >= batch_cap) {
+                    if (OpenRcBatchOnPath(peer, reb_qs, reb_paths, reb_epochs, "auto_rebalance",
+                                          /*is_rebalance=*/true)
+                            .ok()) {
+                        any_rebalanced = true;
+                    }
+                    reb_qs.clear();
+                    reb_paths.clear();
+                    reb_epochs.clear();
+                }
             }
         }
     }
 
+    if (!fail_qs.empty()) {
+        if (OpenRcBatchOnPath(peer, fail_qs, fail_paths, fail_epochs, "auto_failover",
+                              /*is_rebalance=*/false)
+                .ok()) {
+            any_rebalanced = true;
+        }
+    }
     if (!reb_qs.empty()) {
         if (OpenRcBatchOnPath(peer, reb_qs, reb_paths, reb_epochs, "auto_rebalance",
                               /*is_rebalance=*/true)

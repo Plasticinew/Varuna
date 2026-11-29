@@ -1,0 +1,32 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 1600 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0msleeping 0.2 seconds...
+backup crashes!
+[33m[recovery.cc:58] Thread: 6 recovers backup of table: 2, primary MN: 2, new backup MN: 0
+[0m[33m[recovery.cc:75] Total time consumption (us): 103344
+[0mTPCC_CHECK begin snap=59527
+TPCC_CHECK_FAIL w=1 d=1 o=0 kind=district_missing 
+TPCC_CHECK_FAIL w=1 d=2 o=0 kind=district_missing 
+TPCC_CHECK_NOTE w=1 d=3 o=1309 kind=ol_extra ol_cnt=7 extra_i_id=3883
+TPCC_CHECK_NOTE w=1 d=4 o=541 kind=ol_extra ol_cnt=10 extra_i_id=8137
+TPCC_CHECK_NOTE w=1 d=4 o=822 kind=ol_extra ol_cnt=7 extra_i_id=5519
+TPCC_CHECK_NOTE w=1 d=4 o=887 kind=ol_extra ol_cnt=12 extra_i_id=2359
+TPCC_CHECK_NOTE w=1 d=4 o=1257 kind=ol_extra ol_cnt=6 extra_i_id=4291
+TPCC_CHECK_FAIL w=1 d=5 o=0 kind=district_missing 
+TPCC_CHECK_NOTE w=1 d=6 o=1073 kind=ol_extra ol_cnt=11 extra_i_id=6099
+TPCC_CHECK_NOTE w=1 d=6 o=1092 kind=ol_extra ol_cnt=7 extra_i_id=1939
+TPCC_CHECK_NOTE w=1 d=7 o=460 kind=ol_extra ol_cnt=7 extra_i_id=6071
+TPCC_CHECK_FAIL w=1 d=8 o=0 kind=district_missing 
+TPCC_CHECK_YTD w=1 w_ytd=52289984.00 sum_d_ytd=34161604.50 delta=18128379.50 dist_fail=4
+TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=0 districts=20 orders=11452 order_missing=0 order_ahead=0 order_bad=0 ol_bad=21 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=4 first=1:1:0 max_ytd_delta=0.00
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 24.5872 13.6628 59.9066 4547.23 26.1716 349.928
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@7:16:46.txt
