@@ -6,33 +6,36 @@ VNum: 4
 [0m[33m[gen_output.cc:182] Alloc local memory: 3200 MB. Waiting...
 [0m[33m[gen_output.cc:212] Running on isolation level: 1
 [0m[33m[gen_output.cc:213] Executing...
-[0mTPCC_CHECK begin snap=151109
-TPCC_CHECK_YTD w=1 w_ytd=33611612.00 sum_d_ytd=33620038.50 delta=-8426.50 dist_fail=0
-TPCC_CHECK_YTD w=2 w_ytd=33665064.00 sum_d_ytd=33665055.00 delta=9.00 dist_fail=0
-TPCC_CHECK_YTD w=3 w_ytd=33420896.00 sum_d_ytd=33424303.00 delta=-3407.00 dist_fail=0
-TPCC_CHECK_YTD w=4 w_ytd=33675828.00 sum_d_ytd=33668163.25 delta=7664.75 dist_fail=0
-TPCC_CHECK_YTD w=5 w_ytd=33598168.00 sum_d_ytd=33594967.50 delta=3200.50 dist_fail=0
-TPCC_CHECK_NOTE w=6 d=4 o=418 kind=ol_extra ol_cnt=9 extra_i_id=6067
-TPCC_CHECK_YTD w=6 w_ytd=33699564.00 sum_d_ytd=33703377.25 delta=-3813.25 dist_fail=0
-TPCC_CHECK_YTD w=7 w_ytd=33658872.00 sum_d_ytd=33658877.00 delta=-5.00 dist_fail=0
-TPCC_CHECK_YTD w=8 w_ytd=33579316.00 sum_d_ytd=33580382.75 delta=-1066.75 dist_fail=0
-TPCC_CHECK_YTD w=9 w_ytd=33395604.00 sum_d_ytd=33387634.25 delta=7969.75 dist_fail=0
-TPCC_CHECK_YTD w=10 w_ytd=33699120.00 sum_d_ytd=33705943.50 delta=-6823.50 dist_fail=0
-TPCC_CHECK_YTD w=11 w_ytd=33798132.00 sum_d_ytd=33795168.00 delta=2964.00 dist_fail=0
-TPCC_CHECK_YTD w=12 w_ytd=33563736.00 sum_d_ytd=33563942.50 delta=-206.50 dist_fail=0
-TPCC_CHECK_YTD w=13 w_ytd=33534040.00 sum_d_ytd=33537795.00 delta=-3755.00 dist_fail=0
-TPCC_CHECK_YTD w=14 w_ytd=33701632.00 sum_d_ytd=33697790.00 delta=3842.00 dist_fail=0
-TPCC_CHECK_YTD w=15 w_ytd=33582688.00 sum_d_ytd=33585220.00 delta=-2532.00 dist_fail=0
-TPCC_CHECK_YTD w=16 w_ytd=33712700.00 sum_d_ytd=33714435.50 delta=-1735.50 dist_fail=0
-TPCC_CHECK_YTD w=17 w_ytd=33562688.00 sum_d_ytd=33563057.00 delta=-369.00 dist_fail=0
-TPCC_CHECK_YTD w=18 w_ytd=33689188.00 sum_d_ytd=33689148.50 delta=39.50 dist_fail=0
-TPCC_CHECK_YTD w=19 w_ytd=33607960.00 sum_d_ytd=33615682.25 delta=-7722.25 dist_fail=0
-TPCC_CHECK_YTD w=20 w_ytd=33371068.00 sum_d_ytd=33370809.00 delta=259.00 dist_fail=0
-TPCC_CHECK_YTD w=21 w_ytd=33567668.00 sum_d_ytd=33567634.25 delta=33.75 dist_fail=0
-TPCC_CHECK_YTD w=22 w_ytd=33736896.00 sum_d_ytd=33742606.50 delta=-5710.50 dist_fail=0
-TPCC_CHECK_YTD w=23 w_ytd=33508082.00 sum_d_ytd=33500557.00 delta=7525.00 dist_fail=0
+[0mTPCC_CHECK begin snap=151123
+TPCC_CHECK_YTD w=1 w_ytd=33721728.00 sum_d_ytd=33724450.75 delta=-2722.75 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=33650364.00 sum_d_ytd=33651359.00 delta=-995.00 dist_fail=0
+TPCC_CHECK_YTD w=3 w_ytd=33553150.00 sum_d_ytd=33553354.75 delta=-204.75 dist_fail=0
+TPCC_CHECK_YTD w=4 w_ytd=33562604.00 sum_d_ytd=33565903.25 delta=-3299.25 dist_fail=0
+TPCC_CHECK_YTD w=5 w_ytd=33682760.00 sum_d_ytd=33687770.00 delta=-5010.00 dist_fail=0
+TPCC_CHECK_YTD w=6 w_ytd=33623068.00 sum_d_ytd=33624272.00 delta=-1204.00 dist_fail=0
+TPCC_CHECK_YTD w=7 w_ytd=33586124.00 sum_d_ytd=33593937.25 delta=-7813.25 dist_fail=0
+TPCC_CHECK_NOTE w=8 d=4 o=394 kind=ol_extra ol_cnt=10 extra_i_id=6055
+TPCC_CHECK_YTD w=8 w_ytd=33746324.00 sum_d_ytd=33751849.50 delta=-5525.50 dist_fail=0
+TPCC_CHECK_YTD w=9 w_ytd=33423408.00 sum_d_ytd=33418424.75 delta=4983.25 dist_fail=0
+TPCC_CHECK_YTD w=10 w_ytd=33714560.00 sum_d_ytd=33720085.50 delta=-5525.50 dist_fail=0
+TPCC_CHECK_YTD w=11 w_ytd=33678236.00 sum_d_ytd=33677525.50 delta=710.50 dist_fail=0
+TPCC_CHECK_YTD w=12 w_ytd=33574636.00 sum_d_ytd=33591624.25 delta=-16988.25 dist_fail=0
+TPCC_CHECK_YTD w=13 w_ytd=33442802.00 sum_d_ytd=33442780.25 delta=21.75 dist_fail=0
+TPCC_CHECK_YTD w=14 w_ytd=33592336.00 sum_d_ytd=33592334.00 delta=2.00 dist_fail=0
+TPCC_CHECK_YTD w=15 w_ytd=33539308.00 sum_d_ytd=33538866.75 delta=441.25 dist_fail=0
+TPCC_CHECK_NOTE w=16 d=9 o=322 kind=ol_extra ol_cnt=5 extra_i_id=1879
+TPCC_CHECK_YTD w=16 w_ytd=33536096.00 sum_d_ytd=33540621.00 delta=-4525.00 dist_fail=0
+TPCC_CHECK_YTD w=17 w_ytd=33659408.00 sum_d_ytd=33660714.50 delta=-1306.50 dist_fail=0
+TPCC_CHECK_YTD w=18 w_ytd=33572068.00 sum_d_ytd=33566881.25 delta=5186.75 dist_fail=0
+TPCC_CHECK_YTD w=19 w_ytd=33582768.00 sum_d_ytd=33591611.50 delta=-8843.50 dist_fail=0
+TPCC_CHECK_NOTE w=20 d=9 o=367 kind=ol_extra ol_cnt=8 extra_i_id=6007
+TPCC_CHECK_YTD w=20 w_ytd=33447280.00 sum_d_ytd=33447310.50 delta=-30.50 dist_fail=0
+TPCC_CHECK_YTD w=21 w_ytd=33657884.00 sum_d_ytd=33650893.25 delta=6990.75 dist_fail=0
+TPCC_CHECK_NOTE w=22 d=2 o=396 kind=ol_extra ol_cnt=6 extra_i_id=5899
+TPCC_CHECK_YTD w=22 w_ytd=33563128.00 sum_d_ytd=33564026.50 delta=-898.50 dist_fail=0
+TPCC_CHECK_YTD w=23 w_ytd=33486440.00 sum_d_ytd=33483664.25 delta=2775.75 dist_fail=0
 TPCC_CHECK_YTD w=24 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
-TPCC_CHECK pass=1 districts=240 orders=106776 order_missing=0 order_ahead=0 order_bad=0 ol_bad=1 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=8426.50
+TPCC_CHECK pass=1 districts=240 orders=106798 order_missing=0 order_ahead=0 order_bad=0 ol_bad=4 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=16988.25
 [33m[gen_output.cc:359] DONE
 [0m[33m[gen_output.cc:372] Generate results...
-[0mMotor 32.8049 31.7453 228.285 5737.29 30.5362 439.583
+[0mMotor 32.5967 31.5556 231.07 5744.06 30.7753 444.948

@@ -83,6 +83,9 @@ target_link_libraries(raid_faa_bench raid)
 add_executable(raid_cluster_eval ${CMAKE_SOURCE_DIR}/tests/eval/raid_cluster_eval.cc)
 target_link_libraries(raid_cluster_eval raid)
 
+add_executable(raid_standby_rc_bench ${CMAKE_SOURCE_DIR}/tests/eval/raid_standby_rc_bench.cc)
+target_link_libraries(raid_standby_rc_bench raid)
+
 install(TARGETS zQP
         ARCHIVE DESTINATION lib
         LIBRARY DESTINATION lib

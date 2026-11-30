@@ -1,0 +1,29 @@
+I1130 09:04:58.331486 406750 transfer_engine_impl.cpp:149] Transfer Engine parseHostNameWithPort. server_name: 10.10.1.4 port: 15400
+I1130 09:04:58.331578 406750 transfer_engine_impl.cpp:216] Transfer Engine RPC using P2P handshake, listening on 10.10.1.4:15804
+I1130 09:04:58.331741 406750 rdma_transport.cpp:267] [RDMA] Relaxed ordering is supported on this host; IBV_ACCESS_RELAXED_ORDERING will be requested for registered memory regions.
+I1130 09:04:58.331766 406750 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_2 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1130 09:04:58.331768 406750 rdma_context.cpp:265] Using SIEVE endpoint store
+I1130 09:04:58.358028 406750 rdma_context.cpp:1615] Find best gid index: 3 on mlx5_2/1 (network state: with network device)
+I1130 09:04:58.360203 406750 rdma_context.cpp:361] RDMA device: mlx5_2, LID: 0, GID: (GID_Index 3) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:03
+I1130 09:04:58.360211 406750 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_3 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1130 09:04:58.360213 406750 rdma_context.cpp:265] Using SIEVE endpoint store
+I1130 09:04:58.363071 406750 rdma_context.cpp:1615] Find best gid index: 4 on mlx5_3/1 (network state: with network device)
+I1130 09:04:58.364589 406750 rdma_context.cpp:361] RDMA device: mlx5_3, LID: 0, GID: (GID_Index 4) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:04
+I1130 09:04:58.364642 406750 transfer_metadata.cpp:61] NIC path intern pool size=1
+E1130 09:05:02.932650 406753 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7f802800a000, length: 4096, dest_addr: 0x7fe31400b000, local_nic: mlx5_2, peer_nic: 10.10.1.2:15447@mlx5_2, dest_rkey: 59770, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
+W1130 09:05:03.172624 406750 multi_transport.cpp:151] Batch 94720791317088 is still busy; cleanup has been deferred
+E1130 09:05:03.859037 406760 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15447: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.4:15804@mlx5_2
+E1130 09:05:03.859069 406760 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[185470,185471], endpoint=EndPoint: local 10.10.1.4:15804@mlx5_2 (unconnected)
+I1130 09:05:03.892838 406760 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1130 09:05:03.892899 406753 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15447@mlx5_2, pausing peer rail and retrying through an alternate peer RNIC
+W1130 09:05:03.892910 406753 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15447@mlx5_2 error_count=5 pause_ms=30000
+W1130 09:05:07.687721 406750 multi_transport.cpp:151] Batch 94720791281456 is still busy; cleanup has been deferred
+E1130 09:05:07.963970 406761 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15447: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1130 09:05:07.963999 406761 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[185476,185477], endpoint=EndPoint: local 10.10.1.4:15804@mlx5_2 (unconnected)
+I1130 09:05:08.001045 406761 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1130 09:05:08.001137 406752 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15447@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1130 09:05:11.035928 406762 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15447: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1130 09:05:11.035962 406762 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[185482,185483], endpoint=EndPoint: local 10.10.1.4:15804@mlx5_2 (unconnected)
+I1130 09:05:11.070791 406762 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1130 09:05:11.070869 406752 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15447@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+W1130 09:05:12.202814 406750 multi_transport.cpp:151] Batch 94720791275776 is still busy; cleanup has been deferred

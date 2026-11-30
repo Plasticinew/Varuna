@@ -126,7 +126,8 @@ Status SendFrameFd(int fd, const CtrlHeader& hdr, const std::vector<uint8_t>& pa
 bool IsResponseOpcode(CtrlOpcode op) {
     return op == CtrlOpcode::kHelloAck || op == CtrlOpcode::kHeartbeatAck ||
            op == CtrlOpcode::kNicEventAck || op == CtrlOpcode::kQpOpenResp ||
-           op == CtrlOpcode::kQpFenceAck || op == CtrlOpcode::kTcpRmaResp;
+           op == CtrlOpcode::kQpFenceAck || op == CtrlOpcode::kQpFenceBatchAck ||
+           op == CtrlOpcode::kTcpRmaResp;
 }
 
 }  // namespace

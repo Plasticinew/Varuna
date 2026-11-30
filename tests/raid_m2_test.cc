@@ -637,6 +637,188 @@ void TestZqpCompatAndCrossTierCasFaa() {
               << std::endl;
 }
 
+void TestMultiNodeCrossTierLoopbackAndUnlockCasSafety() {
+    // 3-node topology:
+    //   - Node 81 (Responder): owns target memory region on RDMA NIC mlx5_2 + loopback TCP.
+    //   - Node 82 (RDMA Initiator): issues 1-sided RDMA CAS & FAA to Node 81 on mlx5_2.
+    //   - Node 83 (Pure-TCP Initiator, 0 RDMA NICs): issues kTcpRmaCas & kTcpRmaFaa to Node 81.
+    // Verifies that Node 81's HCA Loopback Atomic Engine serializes Node 83's TCP atomics inside
+    // mlx5_2's IBV_ATOMIC_HCA unit with zero lost updates across independent PeerSessions, AND
+    // verifies PostSendChain unlock CAS(holder -> 0) / SetCasFastPath(false) safety.
+    NodeConfig c_srv{}, c_rdma{}, c_tcp{};
+    c_srv.node_id = 81;
+    c_rdma.node_id = 82;
+    c_tcp.node_id = 83;
+
+    LocalNicConfig rnic{};
+    rnic.nic_id = 0;
+    rnic.rail_id = 0;
+    rnic.mlx_name = "mlx5_2";
+    rnic.eth_name = "ens1f0";
+    rnic.ip = "10.10.1.1";
+    rnic.port_num = 1;
+    rnic.ctrl_port = 0;
+    rnic.require_ipv4_gid = true;
+
+    c_srv.nics.push_back(rnic);
+    c_srv.tcp_binds.push_back({0xFFFFu, "", "127.0.0.1", 0});
+    c_rdma.nics.push_back(rnic);
+    c_rdma.tcp_binds.push_back({0xFFFFu, "", "127.0.0.1", 0});
+    c_tcp.tcp_binds.push_back({0, "", "127.0.0.1", 0});
+
+    std::unique_ptr<Node> n_srv, n_rdma, n_tcp;
+    bool real_rdma = Node::Create(c_srv, &n_srv).ok() && Node::Create(c_rdma, &n_rdma).ok();
+    if (!real_rdma) {
+        n_srv.reset();
+        n_rdma.reset();
+        c_srv.nics.clear();
+        c_rdma.nics.clear();
+        CHECK_OK(Node::Create(c_srv, &n_srv), "Create n_srv fallback");
+        CHECK_OK(Node::Create(c_rdma, &n_rdma), "Create n_rdma fallback");
+    }
+    CHECK_OK(Node::Create(c_tcp, &n_tcp), "Create n_tcp");
+
+    alignas(64) std::vector<uint64_t> srv_words(64, 0);
+    alignas(64) std::vector<uint64_t> cli_words(64, 0);
+    MemRegion mr_srv{}, mr_rdma{}, mr_tcp{};
+    CHECK_OK(n_srv->RegisterMemory(srv_words.data(), srv_words.size() * sizeof(uint64_t),
+                                   &mr_srv, 1),
+             "Reg srv_words");
+    CHECK_OK(n_rdma->RegisterMemory(cli_words.data(), cli_words.size() * sizeof(uint64_t),
+                                    &mr_rdma, 1),
+             "Reg rdma cli_words");
+    CHECK_OK(n_tcp->RegisterMemory(cli_words.data(), cli_words.size() * sizeof(uint64_t),
+                                   &mr_tcp, 1),
+             "Reg tcp cli_words");
+
+    CHECK_OK(n_srv->Start(), "Start n_srv");
+    CHECK_OK(n_rdma->Start(), "Start n_rdma");
+    CHECK_OK(n_tcp->Start(), "Start n_tcp");
+
+    const uint16_t srv_loop_port = n_srv->ControlBoundPorts().back();
+    NodeId pid_from_rdma = 0;
+    NodeId pid_from_tcp = 0;
+    CHECK_OK(n_rdma->ConnectPeer("127.0.0.1", srv_loop_port, &pid_from_rdma),
+             "n_rdma ConnectPeer n_srv");
+    CHECK_OK(n_tcp->ConnectPeer("127.0.0.1", srv_loop_port, &pid_from_tcp),
+             "n_tcp ConnectPeer n_srv");
+
+    std::shared_ptr<LogicalQueue> q_rdma, q_tcp;
+    CHECK_OK(n_rdma->OpenQueue(pid_from_rdma, &q_rdma, 801), "OpenQueue q_rdma");
+    CHECK_OK(n_tcp->OpenQueue(pid_from_tcp, &q_tcp, 802), "OpenQueue q_tcp");
+    if (real_rdma) {
+        CHECK_TRUE(q_rdma->CurrentTier() == TransportTier::kRdmaRc, "q_rdma on RDMA_RC");
+    }
+    CHECK_TRUE(q_tcp->CurrentTier() == TransportTier::kTcp, "q_tcp on TCP");
+
+    // 1. Multi-node cross-domain FAA contention on srv_words[0] (1-sided RDMA vs pure-TCP peer).
+    constexpr int kIters = 300;
+    std::vector<std::atomic<int>> faa_seen(kIters * 2);
+    for (auto& s : faa_seen) s.store(0);
+
+    std::thread t1([&]() {
+        for (int i = 0; i < kIters; ++i) {
+            uint64_t old_v = 0;
+            CHECK_OK(q_rdma->FetchAndAddBlind(&old_v, 0, 1, 1), "Multi-node RDMA FAA");
+            CHECK_TRUE(old_v < static_cast<uint64_t>(kIters * 2), "RDMA FAA ticket in range");
+            faa_seen[old_v].fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+    std::thread t2([&]() {
+        for (int i = 0; i < kIters; ++i) {
+            uint64_t old_v = 0;
+            CHECK_OK(q_tcp->FetchAndAdd(&old_v, 0, 1, 1), "Multi-node TCP FAA");
+            CHECK_TRUE(old_v < static_cast<uint64_t>(kIters * 2), "TCP FAA ticket in range");
+            faa_seen[old_v].fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+    t1.join();
+    t2.join();
+
+    CHECK_TRUE(srv_words[0] == static_cast<uint64_t>(kIters * 2),
+               "3-node RDMA + TCP FAA final counter == 2 * kIters");
+    for (int i = 0; i < kIters * 2; ++i) {
+        CHECK_TRUE(faa_seen[i].load() == 1,
+                   "3-node RDMA + TCP FAA ticket observed exactly once");
+    }
+
+    // 2. Multi-node cross-domain CAS spin-increment on srv_words[1].
+    std::thread tc1([&]() {
+        for (int i = 0; i < 150; ++i) {
+            uint64_t exp = 0;
+            while (true) {
+                uint64_t old_v = 0;
+                CHECK_OK(q_rdma->CompareAndSwap(&old_v, 8, exp, exp + 1, 1), "Multi-node RDMA CAS");
+                if (old_v == exp) break;
+                exp = old_v;
+            }
+        }
+    });
+    std::thread tc2([&]() {
+        for (int i = 0; i < 150; ++i) {
+            uint64_t exp = 0;
+            while (true) {
+                uint64_t old_v = 0;
+                CHECK_OK(q_tcp->CompareAndSwap(&old_v, 8, exp, exp + 1, 1), "Multi-node TCP CAS");
+                if (old_v == exp) break;
+                exp = old_v;
+            }
+        }
+    });
+    tc1.join();
+    tc2.join();
+    CHECK_TRUE(srv_words[1] == 300, "3-node RDMA + TCP CAS final counter == 300");
+
+    // 3. Verify PostSendChain lock acquire CAS(0 -> holder) (1-RTT fast path) followed by
+    //    unlock/reset CAS(holder -> 0) (auto-guarded 2-RTT UID-CAS path) and SetCasFastPath(false).
+    uint64_t rbase = 0;
+    CHECK_TRUE(n_rdma->GetPeerDefaultRegion(pid_from_rdma, &rbase, nullptr), "GetPeerDefaultRegion");
+    const uintptr_t lbase = reinterpret_cast<uintptr_t>(cli_words.data());
+
+    for (int mode = 0; mode < 2; ++mode) {
+        q_rdma->SetCasFastPath(mode == 0);
+        CHECK_TRUE(q_rdma->CasFastPath() == (mode == 0), "CasFastPath getter");
+        const uint64_t holder = 0x1000ULL + static_cast<uint64_t>(mode);
+
+        ibv_sge sge_acq{lbase + 16, 8, 0};
+        ibv_send_wr wr_acq{};
+        wr_acq.wr_id = 901;
+        wr_acq.sg_list = &sge_acq;
+        wr_acq.num_sge = 1;
+        wr_acq.opcode = IBV_WR_ATOMIC_CMP_AND_SWP;
+        wr_acq.send_flags = IBV_SEND_SIGNALED;
+        wr_acq.wr.atomic.remote_addr = rbase + 16;
+        wr_acq.wr.atomic.compare_add = 0;
+        wr_acq.wr.atomic.swap = holder;
+        ibv_send_wr* bad = nullptr;
+        CHECK_OK(q_rdma->PostSendChain(&wr_acq, &bad), "PostSendChain lock acquire CAS");
+        ibv_wc wc{};
+        CHECK_OK(q_rdma->PollTillCompletion(&wc), "Poll lock acquire CAS");
+        CHECK_TRUE(cli_words[2] == 0 && srv_words[2] == holder, "Lock acquire CAS committed");
+
+        ibv_sge sge_rel{lbase + 24, 8, 0};
+        ibv_send_wr wr_rel{};
+        wr_rel.wr_id = 902;
+        wr_rel.sg_list = &sge_rel;
+        wr_rel.num_sge = 1;
+        wr_rel.opcode = IBV_WR_ATOMIC_CMP_AND_SWP;
+        wr_rel.send_flags = IBV_SEND_SIGNALED;
+        wr_rel.wr.atomic.remote_addr = rbase + 16;
+        wr_rel.wr.atomic.compare_add = holder;
+        wr_rel.wr.atomic.swap = 0;  // Unlock/reset -> auto-routed through 2-RTT UID-CAS!
+        CHECK_OK(q_rdma->PostSendChain(&wr_rel, &bad), "PostSendChain unlock CAS(holder->0)");
+        CHECK_OK(q_rdma->PollTillCompletion(&wc), "Poll unlock CAS");
+        CHECK_TRUE(cli_words[3] == holder && srv_words[2] == 0, "Unlock CAS(holder->0) committed");
+    }
+    q_rdma->SetCasFastPath(true);
+
+    n_rdma->Stop();
+    n_tcp->Stop();
+    n_srv->Stop();
+    std::cout << "[PASS] TestMultiNodeCrossTierLoopbackAndUnlockCasSafety (real_rdma="
+              << real_rdma << ")" << std::endl;
+}
+
 void TestBatchDualNicLoadBalanceAndImmTsWrap() {
     // 1. Verify 14-bit IMM/CAS timestamp wrap stays strictly inside [1, 0x3FFF] across 16.77M+ seqs.
     for (uint64_t epoch : {0ull, 1ull, 16382ull, 16383ull, 16384ull, 65535ull, 100000ull}) {
@@ -989,6 +1171,7 @@ int main(int argc, char** argv) {
         TestPostSendChainMicroOpcodes();
         TestCrossTierAtomicIsolation();
         TestZqpCompatAndCrossTierCasFaa();
+        TestMultiNodeCrossTierLoopbackAndUnlockCasSafety();
         TestBatchDualNicLoadBalanceAndImmTsWrap();
         std::cout << "ALL M2 UNIT TESTS PASSED!" << std::endl;
         return 0;

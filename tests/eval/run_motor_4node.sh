@@ -199,6 +199,7 @@ EOF
 
 start_all_mns() {
   local variant=$1
+  local mn_env=${2:-""}
   stop_all_mns
   sleep 0.3
   for m in 0 1 2; do
@@ -208,7 +209,7 @@ start_all_mns() {
       ulimit -l unlimited
       rm -f /tmp/motor_4n.stdin /tmp/motor_4n.pid /tmp/motor_4n.log
       mkfifo /tmp/motor_4n.stdin
-      setsid bash -c 'exec 3<>/tmp/motor_4n.stdin; ./motor_mempool </tmp/motor_4n.stdin >/tmp/motor_4n.log 2>&1 & echo \$! >/tmp/motor_4n.pid; wait' </dev/null >/dev/null 2>&1 &
+      setsid bash -c 'exec 3<>/tmp/motor_4n.stdin; env ${mn_env} ./motor_mempool </tmp/motor_4n.stdin >/tmp/motor_4n.log 2>&1 & echo \$! >/tmp/motor_4n.pid; wait' </dev/null >/dev/null 2>&1 &
     "
   done
   for m in 0 1 2; do
@@ -229,23 +230,38 @@ start_all_mns() {
   done
 }
 
+read_mn0_jiffies_and_ns() {
+  ssh -o BatchMode=yes "${SSH_N1}" '
+    pid=$(cat /tmp/motor_4n.pid 2>/dev/null || echo 0)
+    if [ -r "/proc/${pid}/stat" ]; then
+      awk "{print \$14 + \$15}" "/proc/${pid}/stat"
+    else
+      echo 0
+    fi
+    date +%s%N
+  '
+}
+
 if [[ "${STAGE}" == "all" || "${STAGE}" == "steady" ]]; then
   echo "=== [Motor 4-Node 3-Replica] Steady-State TPC-C (2, 4, 8, 16 threads, ${TRIALS} trials) ==="
   STEADY_CSV="${OUT}/motor_4n_steady.csv"
-  echo "trial,system,threads,attempted_ktps,committed_ktps,p50_us,p99_us,p25_us,p75_us,tpcc_check" > "${STEADY_CSV}"
+  echo "trial,system,threads,attempted_ktps,committed_ktps,p50_us,p99_us,p25_us,p75_us,tpcc_check,mn_cpu_cores" > "${STEADY_CSV}"
   wait_all_links_active
   deploy_mns 24 5000
 
-  for variant in native varuna; do
+  for spec in "native:native:" "varuna:varuna:" "varuna_onesided:varuna:RAID_ONESIDED_WITNESS=1"; do
+    IFS=: read -r syslabel variant extra_env <<< "${spec}"
     for th in 2 4 8 16; do
       for t in $(seq 1 "${TRIALS}"); do
-        start_all_mns "${variant}"
-        log="${LOG}/steady_${variant}_t${th}_r${t}.log"
-        (cd "${MOTOR}/build-${variant}/compute_node/run" && ulimit -l unlimited && timeout 60 ./run tpcc "${th}" 2 SI) >"${log}" 2>&1
+        start_all_mns "${variant}" "${extra_env}"
+        mapfile -t c0 < <(read_mn0_jiffies_and_ns)
+        log="${LOG}/steady_${syslabel}_t${th}_r${t}.log"
+        (cd "${MOTOR}/build-${variant}/compute_node/run" && ulimit -l unlimited && env ${extra_env} timeout 60 ./run tpcc "${th}" 2 SI) >"${log}" 2>&1
+        mapfile -t c1 < <(read_mn0_jiffies_and_ns)
         stop_all_mns
-        python3 - "${t}" "${variant}" "${th}" "${log}" "${STEADY_CSV}" <<'PY'
+        python3 - "${t}" "${syslabel}" "${th}" "${log}" "${STEADY_CSV}" "${c0[0]:-0}" "${c0[1]:-0}" "${c1[0]:-0}" "${c1[1]:-1}" <<'PY'
 import pathlib, re, sys
-t, var, th, logp, csvp = sys.argv[1:]
+t, var, th, logp, csvp, j0, ns0, j1, ns1 = sys.argv[1:]
 txt = pathlib.Path(logp).read_text(errors="replace")
 plain = re.sub(r"\x1b\[[0-9;]*m", "", txt)
 m = re.search(r"^Motor\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$", plain, re.M)
@@ -254,7 +270,10 @@ chk_v = chk.group(1) if chk else "-1"
 if not m:
     raise SystemExit(f"could not parse Motor line from {logp}")
 ak, ck, p50, p99, p25, p75 = m.groups()
-row = f"{t},{var},{th},{ak},{ck},{p50},{p99},{p25},{p75},{chk_v}"
+dt_s = max(1e-6, (int(ns1) - int(ns0)) / 1e9)
+dj_s = max(0.0, (int(j1) - int(j0)) / 100.0)
+mn_cores = f"{dj_s / dt_s:.2f}"
+row = f"{t},{var},{th},{ak},{ck},{p50},{p99},{p25},{p75},{chk_v},{mn_cores}"
 with open(csvp, "a") as f: f.write(row + "\n")
 print("STEADY", row)
 PY
@@ -280,12 +299,14 @@ if [[ "${STAGE}" == "all" || "${STAGE}" == "failover" ]]; then
     local log="${LOG}/failover_${scenario}_${sysname}_r${trial}.log"
 
     wait_all_links_active
-    start_all_mns "${variant}"
+    start_all_mns "${variant}" "${extra_env}"
 
+    local tmo=45
+    if [[ "${sysname}" == "motor_native" ]]; then tmo=18; fi
     (
       cd "${MOTOR}/${bin_dir}/compute_node/run"
       ulimit -l unlimited
-      env ${extra_env} timeout 45 ./run tpcc 2 2 SI
+      env ${extra_env} timeout "${tmo}" ./run tpcc 2 2 SI
     ) >"${log}" 2>&1 &
     local cpid=$!
 
@@ -366,9 +387,11 @@ PY
 
   for t in $(seq 1 "${TRIALS}"); do
     run_failover_case "${t}" "mn1_nic_down" "raid_selective" "varuna" "build-varuna-probe" ""
+    run_failover_case "${t}" "mn1_nic_down" "raid_onesided"  "varuna" "build-varuna-probe" "RAID_ONESIDED_WITNESS=1"
     run_failover_case "${t}" "cn_nic_down"  "raid_selective" "varuna" "build-varuna-probe" ""
+    run_failover_case "${t}" "cn_nic_down"  "raid_onesided"  "varuna" "build-varuna-probe" "RAID_ONESIDED_WITNESS=1"
     run_failover_case "${t}" "cn_nic_down"  "raid_blind"     "varuna" "build-varuna-probe" "RAID_FULL_RETRANSMIT=1"
-    if [[ "${t}" -le 2 ]]; then
+    if [[ "${t}" -le 3 ]]; then
       run_failover_case "${t}" "mn1_nic_down" "motor_native" "native" "build-native" ""
     fi
   done

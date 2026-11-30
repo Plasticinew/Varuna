@@ -6,44 +6,44 @@ VNum: 4
 [0m[33m[gen_output.cc:182] Alloc local memory: 800 MB. Waiting...
 [0m[33m[gen_output.cc:212] Running on isolation level: 1
 [0m[33m[gen_output.cc:213] Executing...
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140494982078480 remote_addr=140601095020560 remote_rkey=480768
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=140494982078480 remote_addr=140601095020560 remote_rkey=480768
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=140494982078480 remote_addr=140601095020560 remote_rkey=480768
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140494982078480 remote_addr=140601095020560 remote_rkey=480768
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=140494982078480 remote_addr=140176313905168 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=140494982078480 remote_addr=140176313905168 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=7 local_addr=140494982078480 remote_addr=140176313905168 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=8 local_addr=140494982078480 remote_addr=140176313905168 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=9 local_addr=140494982078480 remote_addr=140229655949328 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=10 local_addr=140494982078480 remote_addr=140229655949328 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=11 local_addr=140494982078480 remote_addr=140229655949328 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=12 local_addr=140494982078480 remote_addr=140229655949328 remote_rkey=16640
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140059974029328 remote_addr=140468380368912 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=140059974029328 remote_addr=140468380368912 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140059974029328 remote_addr=140468380368912 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=140059974029328 remote_addr=140468380368912 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=140059974029328 remote_addr=139988734193680 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=140059974029328 remote_addr=139988734193680 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=7 local_addr=140059974029328 remote_addr=139988734193680 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=8 local_addr=140059974029328 remote_addr=139988734193680 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=9 local_addr=140059974029328 remote_addr=140004548603920 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=10 local_addr=140059974029328 remote_addr=140004548603920 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=11 local_addr=140059974029328 remote_addr=140004548603920 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=12 local_addr=140059974029328 remote_addr=140004548603920 remote_rkey=1583104
 [0mTPCC_CHECK begin snap=38369
-TPCC_CHECK_YTD w=1 w_ytd=31061086.00 sum_d_ytd=31061097.00 delta=-11.00 dist_fail=0
-TPCC_CHECK_YTD w=2 w_ytd=30900918.00 sum_d_ytd=30900922.50 delta=-4.50 dist_fail=0
-TPCC_CHECK_YTD w=3 w_ytd=30959404.00 sum_d_ytd=30959415.50 delta=-11.50 dist_fail=0
-TPCC_CHECK_YTD w=4 w_ytd=31015816.00 sum_d_ytd=31015825.50 delta=-9.50 dist_fail=0
-TPCC_CHECK_YTD w=5 w_ytd=30940614.00 sum_d_ytd=30940608.00 delta=6.00 dist_fail=0
-TPCC_CHECK_YTD w=6 w_ytd=30842110.00 sum_d_ytd=30842118.25 delta=-8.25 dist_fail=0
-TPCC_CHECK_YTD w=7 w_ytd=31016922.00 sum_d_ytd=31016893.25 delta=28.75 dist_fail=0
-TPCC_CHECK_YTD w=8 w_ytd=30949086.00 sum_d_ytd=30949108.75 delta=-22.75 dist_fail=0
-TPCC_CHECK_YTD w=9 w_ytd=30933746.00 sum_d_ytd=30933750.25 delta=-4.25 dist_fail=0
-TPCC_CHECK_YTD w=10 w_ytd=30902502.00 sum_d_ytd=30902521.00 delta=-19.00 dist_fail=0
-TPCC_CHECK_YTD w=11 w_ytd=30932504.00 sum_d_ytd=30930893.00 delta=1611.00 dist_fail=0
-TPCC_CHECK_YTD w=12 w_ytd=31011364.00 sum_d_ytd=31011358.00 delta=6.00 dist_fail=0
-TPCC_CHECK_YTD w=13 w_ytd=30915946.00 sum_d_ytd=30915921.50 delta=24.50 dist_fail=0
-TPCC_CHECK_YTD w=14 w_ytd=30891388.00 sum_d_ytd=30891395.00 delta=-7.00 dist_fail=0
-TPCC_CHECK_YTD w=15 w_ytd=30888864.00 sum_d_ytd=30888867.25 delta=-3.25 dist_fail=0
-TPCC_CHECK_YTD w=16 w_ytd=30897046.00 sum_d_ytd=30897028.00 delta=18.00 dist_fail=0
-TPCC_CHECK_YTD w=17 w_ytd=30937966.00 sum_d_ytd=30937954.25 delta=11.75 dist_fail=0
-TPCC_CHECK_YTD w=18 w_ytd=30981542.00 sum_d_ytd=30981546.25 delta=-4.25 dist_fail=0
-TPCC_CHECK_YTD w=19 w_ytd=30923172.00 sum_d_ytd=30923161.25 delta=10.75 dist_fail=0
-TPCC_CHECK_YTD w=20 w_ytd=30861514.00 sum_d_ytd=30861524.00 delta=-10.00 dist_fail=0
-TPCC_CHECK_YTD w=21 w_ytd=30851192.00 sum_d_ytd=30851190.75 delta=1.25 dist_fail=0
-TPCC_CHECK_YTD w=22 w_ytd=30928330.00 sum_d_ytd=30928315.50 delta=14.50 dist_fail=0
-TPCC_CHECK_YTD w=23 w_ytd=30829524.00 sum_d_ytd=30829502.75 delta=21.25 dist_fail=0
+TPCC_CHECK_YTD w=1 w_ytd=30970570.00 sum_d_ytd=30970566.25 delta=3.75 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=30963570.00 sum_d_ytd=30963563.00 delta=7.00 dist_fail=0
+TPCC_CHECK_YTD w=3 w_ytd=30856640.00 sum_d_ytd=30856632.25 delta=7.75 dist_fail=0
+TPCC_CHECK_YTD w=4 w_ytd=30948428.00 sum_d_ytd=30948451.25 delta=-23.25 dist_fail=0
+TPCC_CHECK_YTD w=5 w_ytd=30897286.00 sum_d_ytd=30897284.50 delta=1.50 dist_fail=0
+TPCC_CHECK_YTD w=6 w_ytd=31036080.00 sum_d_ytd=31036076.75 delta=3.25 dist_fail=0
+TPCC_CHECK_YTD w=7 w_ytd=31022302.00 sum_d_ytd=31022311.50 delta=-9.50 dist_fail=0
+TPCC_CHECK_YTD w=8 w_ytd=30927210.00 sum_d_ytd=30927226.25 delta=-16.25 dist_fail=0
+TPCC_CHECK_YTD w=9 w_ytd=30945178.00 sum_d_ytd=30945173.50 delta=4.50 dist_fail=0
+TPCC_CHECK_YTD w=10 w_ytd=30906610.00 sum_d_ytd=30906598.25 delta=11.75 dist_fail=0
+TPCC_CHECK_YTD w=11 w_ytd=30900454.00 sum_d_ytd=30900450.25 delta=3.75 dist_fail=0
+TPCC_CHECK_YTD w=12 w_ytd=31014302.00 sum_d_ytd=31014292.50 delta=9.50 dist_fail=0
+TPCC_CHECK_YTD w=13 w_ytd=30879478.00 sum_d_ytd=30883293.75 delta=-3815.75 dist_fail=0
+TPCC_CHECK_YTD w=14 w_ytd=30945634.00 sum_d_ytd=30945621.50 delta=12.50 dist_fail=0
+TPCC_CHECK_YTD w=15 w_ytd=30895158.00 sum_d_ytd=30895153.75 delta=4.25 dist_fail=0
+TPCC_CHECK_YTD w=16 w_ytd=30913546.00 sum_d_ytd=30913518.75 delta=27.25 dist_fail=0
+TPCC_CHECK_YTD w=17 w_ytd=30952250.00 sum_d_ytd=30952224.75 delta=25.25 dist_fail=0
+TPCC_CHECK_YTD w=18 w_ytd=30892692.00 sum_d_ytd=30892703.25 delta=-11.25 dist_fail=0
+TPCC_CHECK_YTD w=19 w_ytd=30958474.00 sum_d_ytd=30961412.50 delta=-2938.50 dist_fail=0
+TPCC_CHECK_YTD w=20 w_ytd=30934178.00 sum_d_ytd=30934178.00 delta=0.00 dist_fail=0
+TPCC_CHECK_YTD w=21 w_ytd=30950436.00 sum_d_ytd=30950436.25 delta=-0.25 dist_fail=0
+TPCC_CHECK_YTD w=22 w_ytd=30911164.00 sum_d_ytd=30911166.75 delta=-2.75 dist_fail=0
+TPCC_CHECK_YTD w=23 w_ytd=30868024.00 sum_d_ytd=30868021.25 delta=2.75 dist_fail=0
 TPCC_CHECK_YTD w=24 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
-TPCC_CHECK pass=1 districts=240 orders=81031 order_missing=0 order_ahead=0 order_bad=0 ol_bad=0 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=1611.00
+TPCC_CHECK pass=1 districts=240 orders=81044 order_missing=0 order_ahead=0 order_bad=0 ol_bad=0 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=3815.75
 [33m[gen_output.cc:359] DONE
 [0m[33m[gen_output.cc:372] Generate results...
-[0mMotor 7.39514 7.34772 239.733 5822.77 38.535 466.907
+[0mMotor 7.35409 7.30772 240.262 5828.4 38.7908 471.888

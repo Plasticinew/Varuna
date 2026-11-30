@@ -1,4 +1,4 @@
-I1126 07:41:34.822870 57651 transfer_engine_impl.cpp:149] Transfer Engine parseHostNameWithPort. server_name: 10.10.1.6 port: 15401
-I1126 07:41:34.822947 57651 transfer_engine_impl.cpp:216] Transfer Engine RPC using P2P handshake, listening on 10.10.1.6:15198
-I1126 07:41:34.874688 57651 raid_transport.cpp:271] RaidTransport installed on 2 experimental NIC(s), primary=10.10.1.5:43321 node_id=17120094
-I1126 07:41:36.132330 57651 transfer_metadata.cpp:830] removeSegmentDesc 10.10.1.6:15198 finish
+I1130 09:03:05.510324 140909 transfer_engine_impl.cpp:149] Transfer Engine parseHostNameWithPort. server_name: 10.10.1.6 port: 15401
+I1130 09:03:05.510416 140909 transfer_engine_impl.cpp:216] Transfer Engine RPC using P2P handshake, listening on 10.10.1.6:16876
+I1130 09:03:05.563038 140909 raid_transport.cpp:280] RaidTransport installed on 2 experimental NIC(s), primary=10.10.1.5:41941 node_id=17121772
+I1130 09:03:06.828048 140909 transfer_metadata.cpp:830] removeSegmentDesc 10.10.1.6:16876 finish

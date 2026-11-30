@@ -557,13 +557,35 @@ int Node::DrainImmCqOnce(size_t nic_idx) {
     return total;
 }
 
-void Node::DrainAllImmCqs() {
-    for (size_t i = 0; i < imm_shards_.size(); ++i) {
-        for (uint32_t s = 0; s < imm_shards_[i].size(); ++s) {
-            while (DrainImmShardOnce(i, s) > 0) {
+void Node::DrainImmCqBounded(size_t nic_idx) {
+    if (nic_idx >= imm_shards_.size()) {
+        return;
+    }
+    // Each shared IMM CQ holds at most kSharedImmCqEntries (8,192 = 128 * 64) entries.
+    // Bounded FIFO draining retires 100% of CQEs enqueued prior to QP fencing without
+    // livelocking when sibling healthy clients continuously push multi-Mops/s WRITE_WITH_IMM.
+    for (uint32_t s = 0; s < imm_shards_[nic_idx].size(); ++s) {
+        for (int batch = 0; batch < 128; ++batch) {
+            if (DrainImmShardOnce(nic_idx, s) < 64) {
+                break;
             }
         }
     }
+}
+
+void Node::DrainAllImmCqs() {
+    for (size_t i = 0; i < imm_shards_.size(); ++i) {
+        DrainImmCqBounded(i);
+    }
+}
+
+bool Node::IsLocalNicUp(int16_t nic_id) const {
+    if (nic_id < 0) {
+        return false;
+    }
+    const auto descs = SnapshotLocalNicDescs();
+    const size_t idx = static_cast<size_t>(nic_id);
+    return idx < descs.size() && descs[idx].state == NicState::kUp;
 }
 
 void Node::ImmCqWorkerLoop(size_t nic_idx, uint32_t shard_idx) {
@@ -612,6 +634,36 @@ void Node::ImmCqWorkerLoop(size_t nic_idx, uint32_t shard_idx) {
     }
 }
 
+uint16_t Node::AcquireQueueUidSlot() {
+    std::lock_guard<std::mutex> lk(uid_slot_mu_);
+    const size_t words = uid_slot_bitmap_.size();
+    const size_t start_word = (uid_slot_cursor_ / 64u) % words;
+    for (size_t off = 0; off < words; ++off) {
+        const size_t w = (start_word + off) % words;
+        const uint64_t inv = ~uid_slot_bitmap_[w];
+        if (inv != 0ULL) {
+            const unsigned bit = static_cast<unsigned>(__builtin_ctzll(inv));
+            uid_slot_bitmap_[w] |= (1ULL << bit);
+            const uint16_t slot = static_cast<uint16_t>(w * 64u + bit);
+            uid_slot_cursor_ =
+                static_cast<uint16_t>((slot + 1u) & (kMaxCasUidQueueSlots - 1u));
+            return slot;
+        }
+    }
+    const uint16_t fallback = uid_slot_cursor_;
+    uid_slot_cursor_ =
+        static_cast<uint16_t>((uid_slot_cursor_ + 1u) & (kMaxCasUidQueueSlots - 1u));
+    return fallback;
+}
+
+void Node::ReleaseQueueUidSlot(uint16_t slot) {
+    if (slot >= kMaxCasUidQueueSlots) {
+        return;
+    }
+    std::lock_guard<std::mutex> lk(uid_slot_mu_);
+    uid_slot_bitmap_[slot / 64u] &= ~(1ULL << (slot % 64u));
+}
+
 bool Node::ShouldUseDcBridge(size_t affected_queues) const {
     if (!dc_plugin_) {
         return false;
@@ -627,9 +679,37 @@ bool Node::ShouldUseDcBridge(size_t affected_queues) const {
     return false;
 }
 
+bool Node::EnsurePeerDcPath(const std::shared_ptr<PeerSession>& peer, PathId path) {
+    if (!dc_plugin_ || !peer || !path.valid()) {
+        return false;
+    }
+    if (dc_plugin_->HasUsablePath(peer->peer_node_id, path)) {
+        return true;
+    }
+    const auto local_descs = SnapshotLocalNicDescs();
+    if (static_cast<size_t>(path.local_nic) >= local_descs.size()) {
+        return false;
+    }
+    NicDesc rdesc{};
+    {
+        std::lock_guard<std::mutex> lock(peer->mu);
+        if (static_cast<size_t>(path.remote_nic) >= peer->remote_nics.size()) {
+            return false;
+        }
+        rdesc = peer->remote_nics[static_cast<size_t>(path.remote_nic)];
+    }
+    return dc_plugin_->EnsureUsablePath(
+        peer->peer_node_id, path, local_descs[static_cast<size_t>(path.local_nic)], rdesc);
+}
+
 void Node::SyncPeerDcPaths(const std::shared_ptr<PeerSession>& peer) {
     if (!dc_plugin_ || !peer) {
         return;
+    }
+    DcBridgePlugin::PathAllowFn allow_fn;
+    {
+        std::lock_guard<std::mutex> lock(policy_mu_);
+        allow_fn = routing_policy_.allow_path;
     }
     const auto local_descs = SnapshotLocalNicDescs();
     std::vector<NicDesc> remote_descs;
@@ -637,7 +717,7 @@ void Node::SyncPeerDcPaths(const std::shared_ptr<PeerSession>& peer) {
         std::lock_guard<std::mutex> lock(peer->mu);
         remote_descs = peer->remote_nics;
     }
-    dc_plugin_->SyncPeerPaths(peer->peer_node_id, local_descs, remote_descs);
+    dc_plugin_->SyncPeerPaths(peer->peer_node_id, local_descs, remote_descs, allow_fn);
 }
 
 std::vector<uint16_t> Node::ControlBoundPorts() const {
@@ -778,6 +858,32 @@ bool Node::LookupLocalMrRecord(const void* buf, size_t len, LocalMrRecord* out) 
         }
     }
     return false;
+}
+
+bool Node::LookupLocalMrById(RegId region_id, LocalMrRecord* out) const {
+    if (out == nullptr) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mr_mu_);
+    if (local_mrs_.empty()) {
+        return false;
+    }
+    if (region_id == 0) {
+        auto best = local_mrs_.begin();
+        for (auto it = local_mrs_.begin(); it != local_mrs_.end(); ++it) {
+            if (it->first < best->first) {
+                best = it;
+            }
+        }
+        *out = best->second;
+        return true;
+    }
+    auto it = local_mrs_.find(region_id);
+    if (it == local_mrs_.end()) {
+        return false;
+    }
+    *out = it->second;
+    return true;
 }
 
 std::vector<MrDesc> Node::SnapshotLocalMrDescs() const {
@@ -984,6 +1090,11 @@ void Node::Stop() {
     imm_shards_.clear();
 
     {
+        std::lock_guard<std::mutex> alk(tcp_atomic_mu_);
+        DestroyLoopbackAtomicsLocked();
+    }
+
+    {
         std::lock_guard<std::mutex> lock(mr_mu_);
         for (auto& kv : local_mrs_) {
             for (auto* m : kv.second.mrs) {
@@ -1123,8 +1234,21 @@ void Node::SetFailoverCallback(FailoverCallback cb) {
 }
 
 void Node::SetRoutingPolicy(RoutingPolicy policy) {
-    std::lock_guard<std::mutex> lock(policy_mu_);
-    routing_policy_ = std::move(policy);
+    {
+        std::lock_guard<std::mutex> lock(policy_mu_);
+        routing_policy_ = std::move(policy);
+    }
+    std::vector<std::shared_ptr<PeerSession>> all_peers;
+    {
+        std::lock_guard<std::mutex> lock(peers_mu_);
+        all_peers.reserve(peers_.size());
+        for (const auto& kv : peers_) {
+            all_peers.push_back(kv.second);
+        }
+    }
+    for (const auto& peer : all_peers) {
+        SyncPeerDcPaths(peer);
+    }
 }
 
 void Node::EmitFailoverEvent(const FailoverEvent& ev) {
@@ -1543,6 +1667,9 @@ Status Node::OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
             EncodeQpReadyAck({queues[i]->queue_id(), new_epochs[i]}));
 
         const uint64_t dur_us = SteadyUs() - t0;
+        if (!is_rebalance && new_epochs[i] > 1) {
+            queues[i]->MarkRemoteEpochFenced(new_epochs[i] - 1);
+        }
         queues[i]->InstallActiveRoute(std::move(inst), TransportTier::kRdmaRc, target_paths[i],
                                       new_epochs[i], reason, is_rebalance, dur_us);
     }
@@ -1561,6 +1688,7 @@ void Node::HandleQpOpenReq(NodeId src_node, uint64_t corr_id, const QpOpenBatchR
     QpOpenBatchResp resp{};
     resp.results.reserve(req.entries.size());
     std::vector<std::shared_ptr<LogicalQueue>> newly_created_queues;
+    uint64_t fenced_nic_mask = 0;
 
     for (const auto& ent : req.entries) {
         QpOpenResult res{};
@@ -1724,6 +1852,17 @@ void Node::HandleQpOpenReq(NodeId src_node, uint64_t corr_id, const QpOpenBatchR
 
         const bool is_upgrade = (q->CurrentTier() == TransportTier::kRdmaDc ||
                                  q->CurrentTier() == TransportTier::kTcp);
+        if (!is_new && !is_upgrade && ent.path_epoch > 1) {
+            int16_t prev_nic = -1;
+            int16_t cur_nic = -1;
+            q->HardFenceNoDrainForRemote(ent.path_epoch - 1, &prev_nic, &cur_nic);
+            if (prev_nic >= 0 && prev_nic < 64) {
+                fenced_nic_mask |= (1ULL << static_cast<unsigned>(prev_nic));
+            }
+            if (cur_nic >= 0 && cur_nic < 64) {
+                fenced_nic_mask |= (1ULL << static_cast<unsigned>(cur_nic));
+            }
+        }
         const PathId rsp_path = inst->path;
         q->InstallActiveRoute(std::move(inst), TransportTier::kRdmaRc, rsp_path, ent.path_epoch,
                               is_upgrade ? "peer_rebalance_rc" : "peer_qp_open", is_upgrade);
@@ -1736,6 +1875,12 @@ void Node::HandleQpOpenReq(NodeId src_node, uint64_t corr_id, const QpOpenBatchR
 
         if (is_new) {
             newly_created_queues.push_back(q);
+        }
+    }
+
+    for (size_t nic_i = 0; nic_i < local_nics_.size() && nic_i < 64; ++nic_i) {
+        if ((fenced_nic_mask & (1ULL << nic_i)) != 0ULL) {
+            DrainImmCqBounded(nic_i);
         }
     }
 
@@ -1771,6 +1916,364 @@ void Node::HandleQpFence(NodeId src_node, uint64_t corr_id, const QpFenceMsg& ms
     QpFenceAckMsg ack{msg.queue_id, msg.old_path_epoch, 0};
     (void)ctrl_mux_->SendResponse(src_node, CtrlOpcode::kQpFenceAck, corr_id,
                                   EncodeQpFenceAck(ack));
+}
+
+void Node::HandleQpFenceBatch(NodeId src_node, uint64_t corr_id, const QpFenceBatchMsg& msg) {
+    uint64_t touched_nic_mask = 0;
+    uint32_t fenced_count = 0;
+    auto peer = FindPeerSession(src_node);
+    if (peer) {
+        std::vector<std::pair<std::shared_ptr<LogicalQueue>, uint64_t>> batch;
+        batch.reserve(msg.entries.size());
+        {
+            std::lock_guard<std::mutex> lock(peer->mu);
+            for (const auto& ent : msg.entries) {
+                auto it = peer->queues.find(ent.queue_id);
+                if (it != peer->queues.end() && it->second) {
+                    batch.emplace_back(it->second, ent.old_path_epoch);
+                }
+            }
+        }
+        for (const auto& item : batch) {
+            int16_t prev_nic = -1;
+            int16_t cur_nic = -1;
+            item.first->HardFenceNoDrainForRemote(item.second, &prev_nic, &cur_nic);
+            if (prev_nic >= 0 && prev_nic < 64) {
+                touched_nic_mask |= (1ULL << static_cast<unsigned>(prev_nic));
+            }
+            if (cur_nic >= 0 && cur_nic < 64) {
+                touched_nic_mask |= (1ULL << static_cast<unsigned>(cur_nic));
+            }
+            ++fenced_count;
+        }
+    }
+    for (size_t nic_i = 0; nic_i < local_nics_.size() && nic_i < 64; ++nic_i) {
+        if ((touched_nic_mask & (1ULL << nic_i)) != 0ULL) {
+            DrainImmCqBounded(nic_i);
+        }
+    }
+    QpFenceBatchAckMsg ack{fenced_count, 0};
+    (void)ctrl_mux_->SendResponse(src_node, CtrlOpcode::kQpFenceBatchAck, corr_id,
+                                  EncodeQpFenceBatchAck(ack));
+}
+
+void Node::DestroyLoopbackAtomicsLocked() {
+    for (auto& eng : loopback_atomics_) {
+        if (eng.qp != nullptr) {
+            ibv_destroy_qp(eng.qp);
+            eng.qp = nullptr;
+        }
+        if (eng.cq != nullptr) {
+            ibv_destroy_cq(eng.cq);
+            eng.cq = nullptr;
+        }
+        if (eng.bounce_mr != nullptr) {
+            ibv_dereg_mr(eng.bounce_mr);
+            eng.bounce_mr = nullptr;
+        }
+        if (eng.bounce_u64 != nullptr) {
+            std::free(eng.bounce_u64);
+            eng.bounce_u64 = nullptr;
+        }
+        eng.nic_epoch = 0;
+    }
+    loopback_atomics_.clear();
+}
+
+int Node::SelectHealthyLoopbackNicLocked() const {
+    if (local_nics_.empty()) {
+        return -1;
+    }
+    const auto local_descs = SnapshotLocalNicDescs();
+    const size_t n = std::min(local_nics_.size(), local_descs.size());
+    if (n == 0) {
+        return -1;
+    }
+
+    // Prefer the local HCA currently terminating active responder RDMA queues from healthy
+    // peers so HCA loopback atomics serialize inside the exact same ASIC atomic cache
+    // (`IBV_ATOMIC_HCA`) as concurrent 1-sided RDMA initiators.
+    std::vector<uint32_t> active_rdma_on_nic(n, 0);
+    {
+        std::vector<std::shared_ptr<PeerSession>> all_peers;
+        {
+            std::lock_guard<std::mutex> lock(peers_mu_);
+            all_peers.reserve(peers_.size());
+            for (const auto& kv : peers_) {
+                all_peers.push_back(kv.second);
+            }
+        }
+        for (const auto& p : all_peers) {
+            if (!p) continue;
+            std::lock_guard<std::mutex> plk(p->mu);
+            for (const auto& qkv : p->queues) {
+                if (!qkv.second || !IsRdmaTier(qkv.second->CurrentTier())) continue;
+                const PathId path = qkv.second->CurrentPath();
+                if (path.local_nic >= 0 && static_cast<size_t>(path.local_nic) < n) {
+                    active_rdma_on_nic[static_cast<size_t>(path.local_nic)]++;
+                }
+            }
+        }
+    }
+
+    int best_active = -1;
+    uint32_t best_count = 0;
+    int first_up = -1;
+    for (size_t i = 0; i < n; ++i) {
+        if (local_descs[i].state != NicState::kUp || local_nics_[i].ctx == nullptr ||
+            local_nics_[i].pd == nullptr) {
+            continue;
+        }
+        if (first_up < 0) {
+            first_up = static_cast<int>(i);
+        }
+        if (active_rdma_on_nic[i] > best_count) {
+            best_count = active_rdma_on_nic[i];
+            best_active = static_cast<int>(i);
+        }
+    }
+    return best_active >= 0 ? best_active : first_up;
+}
+
+bool Node::EnsureLoopbackQpLocked(size_t nic_idx, const NicDesc& ldesc) {
+    if (nic_idx >= local_nics_.size() || ldesc.state != NicState::kUp) {
+        return false;
+    }
+    if (loopback_atomics_.size() < local_nics_.size()) {
+        loopback_atomics_.resize(local_nics_.size());
+    }
+    auto& eng = loopback_atomics_[nic_idx];
+    if (eng.qp != nullptr && eng.cq != nullptr && eng.bounce_mr != nullptr &&
+        eng.nic_epoch == ldesc.epoch) {
+        return true;
+    }
+
+    if (eng.qp != nullptr) {
+        ibv_destroy_qp(eng.qp);
+        eng.qp = nullptr;
+    }
+    if (eng.cq != nullptr) {
+        ibv_destroy_cq(eng.cq);
+        eng.cq = nullptr;
+    }
+
+    auto& ldev = local_nics_[nic_idx];
+    if (eng.bounce_u64 == nullptr) {
+        void* raw = nullptr;
+        if (posix_memalign(&raw, 64, 64) != 0 || raw == nullptr) {
+            return false;
+        }
+        std::memset(raw, 0, 64);
+        eng.bounce_u64 = static_cast<uint64_t*>(raw);
+    }
+    if (eng.bounce_mr == nullptr) {
+        eng.bounce_mr = ibv_reg_mr(ldev.pd, eng.bounce_u64, 64, IBV_ACCESS_LOCAL_WRITE);
+        if (eng.bounce_mr == nullptr) {
+            return false;
+        }
+    }
+
+    eng.cq = ibv_create_cq(ldev.ctx, 16, nullptr, nullptr, 0);
+    if (eng.cq == nullptr) {
+        return false;
+    }
+
+    RcQpCreateAttrs cattrs{};
+    cattrs.max_send_wr = 16;
+    cattrs.max_recv_wr = 4;
+    if (!CreateFullDuplexRcQp(ldev.pd, eng.cq, eng.cq, cattrs, &eng.qp).ok() ||
+        !TransitionRcQpToInit(eng.qp, ldesc.port_num).ok()) {
+        if (eng.qp != nullptr) {
+            ibv_destroy_qp(eng.qp);
+            eng.qp = nullptr;
+        }
+        ibv_destroy_cq(eng.cq);
+        eng.cq = nullptr;
+        return false;
+    }
+
+    QpEndpointInfo ep{};
+    ep.qpn = eng.qp->qp_num;
+    ep.psn = static_cast<uint32_t>((0x3A5C00u + nic_idx * 97u + ldesc.epoch * 13u) & 0xFFFFFFu);
+    ep.lid = ldesc.lid;
+    ep.port_num = ldesc.port_num;
+    ep.gid_index = ldesc.gid_index;
+    ep.mtu = ldesc.mtu;
+    ep.gid = ldesc.gid;
+
+    RcQpRtsAttrs rts{};
+    rts.sq_psn = ep.psn;
+    rts.timeout = 8;  // ~1 ms local loopback timeout
+    rts.retry_cnt = 1;
+    rts.rnr_retry = 1;
+    if (!TransitionRcQpToRtr(eng.qp, ep, ep).ok() || !TransitionRcQpToRts(eng.qp, rts).ok()) {
+        ibv_destroy_qp(eng.qp);
+        eng.qp = nullptr;
+        ibv_destroy_cq(eng.cq);
+        eng.cq = nullptr;
+        return false;
+    }
+
+    eng.nic_epoch = ldesc.epoch;
+    return true;
+}
+
+Status Node::ExecuteLoopbackCasLocked(size_t nic_idx,
+                                      RegId region_id,
+                                      uint64_t offset,
+                                      uint64_t expected,
+                                      uint64_t desired,
+                                      uint64_t* old_out) {
+    if (old_out == nullptr) {
+        return Status::InvalidArgument("Loopback CAS requires non-null old_out");
+    }
+    LocalMrRecord mr{};
+    if (!LookupLocalMrById(region_id, &mr) || nic_idx >= mr.rkeys.size() ||
+        mr.rkeys[nic_idx] == 0) {
+        return Status::NotSupported("Region not registered on local RDMA NIC");
+    }
+    if (offset > mr.size || sizeof(uint64_t) > mr.size - offset) {
+        return Status::OutOfBounds("CAS range exceeds registered region");
+    }
+    const uint64_t remote_addr = reinterpret_cast<uintptr_t>(mr.addr) + offset;
+    if ((remote_addr & (alignof(uint64_t) - 1u)) != 0) {
+        return Status::InvalidArgument("CAS target must be 8-byte aligned");
+    }
+
+    const auto local_descs = SnapshotLocalNicDescs();
+    if (nic_idx >= local_descs.size() || !EnsureLoopbackQpLocked(nic_idx, local_descs[nic_idx])) {
+        return Status::TransportError("Loopback QP unavailable");
+    }
+
+    auto& eng = loopback_atomics_[nic_idx];
+    *eng.bounce_u64 = 0;
+
+    ibv_sge sge{reinterpret_cast<uintptr_t>(eng.bounce_u64), sizeof(uint64_t),
+                eng.bounce_mr->lkey};
+    ibv_send_wr wr{};
+    ibv_send_wr* bad_wr = nullptr;
+    wr.wr_id = 1;
+    wr.sg_list = &sge;
+    wr.num_sge = 1;
+    wr.opcode = IBV_WR_ATOMIC_CMP_AND_SWP;
+    wr.send_flags = IBV_SEND_SIGNALED;
+    wr.wr.atomic.remote_addr = remote_addr;
+    wr.wr.atomic.rkey = mr.rkeys[nic_idx];
+    wr.wr.atomic.compare_add = expected;
+    wr.wr.atomic.swap = desired;
+
+    if (ibv_post_send(eng.qp, &wr, &bad_wr) != 0) {
+        ibv_destroy_qp(eng.qp);
+        eng.qp = nullptr;
+        return Status::TransportError("Loopback CAS ibv_post_send failed");
+    }
+
+    ibv_wc wc{};
+    const uint64_t deadline_us = SteadyUs() + 50000ULL;
+    int n = 0;
+    while ((n = ibv_poll_cq(eng.cq, 1, &wc)) == 0) {
+        if (SteadyUs() >= deadline_us) {
+            break;
+        }
+#if defined(__x86_64__) || defined(_M_X64)
+        __builtin_ia32_pause();
+#endif
+    }
+    if (n <= 0 || wc.status != IBV_WC_SUCCESS) {
+        ibv_destroy_qp(eng.qp);
+        eng.qp = nullptr;
+        return Status::TransportError("Loopback CAS completion failed");
+    }
+
+    const uint64_t observed = *eng.bounce_u64;
+    if (!IsCasUid(expected) && IsCasUid(observed)) {
+        // Because `!IsCasUid(expected)` and `IsCasUid(observed)` are disjoint, the hardware
+        // CAS left memory untouched while atomically observing the in-flight 2-phase CasUid.
+        return Status::Again("CAS target temporarily claimed by in-flight 2-phase CAS UID");
+    }
+    *old_out = observed;
+    return Status::Ok();
+}
+
+Status Node::ExecuteLoopbackFaaLocked(size_t nic_idx,
+                                      RegId region_id,
+                                      uint64_t offset,
+                                      uint64_t add_val,
+                                      uint64_t* old_out) {
+    if (old_out == nullptr) {
+        return Status::InvalidArgument("Loopback FAA requires non-null old_out");
+    }
+    LocalMrRecord mr{};
+    if (!LookupLocalMrById(region_id, &mr) || nic_idx >= mr.rkeys.size() ||
+        mr.rkeys[nic_idx] == 0) {
+        return Status::NotSupported("Region not registered on local RDMA NIC");
+    }
+    if (offset > mr.size || sizeof(uint64_t) > mr.size - offset) {
+        return Status::OutOfBounds("FAA range exceeds registered region");
+    }
+    const uintptr_t target_addr = reinterpret_cast<uintptr_t>(mr.addr) + offset;
+    if ((target_addr & (alignof(uint64_t) - 1u)) != 0) {
+        return Status::InvalidArgument("FAA target must be 8-byte aligned");
+    }
+
+    uint64_t cur = __atomic_load_n(reinterpret_cast<const uint64_t*>(target_addr),
+                                   __ATOMIC_RELAXED);
+    for (int iter = 0; iter < 1024; ++iter) {
+        if (IsCasUid(cur)) {
+            return Status::Again("FAA target temporarily claimed by in-flight 2-phase CAS UID");
+        }
+        uint64_t observed = 0;
+        Status cst = ExecuteLoopbackCasLocked(nic_idx, region_id, offset, cur, cur + add_val,
+                                              &observed);
+        if (!cst.ok()) {
+            return cst;
+        }
+        if (observed == cur) {
+            *old_out = cur;
+            return Status::Ok();
+        }
+        cur = observed;
+    }
+    return Status::Again("Loopback FAA contention retry budget exceeded");
+}
+
+void Node::HardFenceAllPeerRcQueues() {
+    std::vector<std::shared_ptr<PeerSession>> all_peers;
+    {
+        std::lock_guard<std::mutex> lock(peers_mu_);
+        all_peers.reserve(peers_.size());
+        for (const auto& kv : peers_) {
+            all_peers.push_back(kv.second);
+        }
+    }
+    uint64_t touched_nic_mask = 0;
+    for (const auto& p : all_peers) {
+        if (!p) continue;
+        std::vector<std::shared_ptr<LogicalQueue>> qs;
+        {
+            std::lock_guard<std::mutex> plk(p->mu);
+            qs.reserve(p->queues.size());
+            for (const auto& qkv : p->queues) {
+                if (qkv.second) qs.push_back(qkv.second);
+            }
+        }
+        for (const auto& lq : qs) {
+            int16_t prev_nic = -1;
+            int16_t cur_nic = -1;
+            lq->HardFenceNoDrainForRemote(UINT64_MAX, &prev_nic, &cur_nic);
+            if (prev_nic >= 0 && prev_nic < 64) {
+                touched_nic_mask |= (1ULL << static_cast<unsigned>(prev_nic));
+            }
+            if (cur_nic >= 0 && cur_nic < 64) {
+                touched_nic_mask |= (1ULL << static_cast<unsigned>(cur_nic));
+            }
+        }
+    }
+    for (size_t nic_i = 0; nic_i < local_nics_.size() && nic_i < 64; ++nic_i) {
+        if ((touched_nic_mask & (1ULL << nic_i)) != 0ULL) {
+            DrainImmCqBounded(nic_i);
+        }
+    }
 }
 
 void Node::HandleMrSync(NodeId src_node, const MrSyncMsg& msg) {
@@ -1809,6 +2312,18 @@ void Node::HandleTcpRmaRequest(const ControlMessage& msg) {
         }
     };
 
+    auto record_table_inbound_log = [&](uint64_t cas_old) {
+        if (table_imm == 0 || !tcp_regions_) return;
+        CompletionLogSlot* slots = tcp_regions_->LogBuffer(req.queue_id);
+        const uint16_t slot = UnpackImmSlot(table_imm);
+        const uint16_t ts = UnpackImmTimestamp(table_imm);
+        if (slots != nullptr && slot < kDefaultLogSlots) {
+            slots[slot].time_stamp = ts;
+            slots[slot].cas_old_value = cas_old;
+            __atomic_store_n(&slots[slot].finished, static_cast<uint16_t>(1), __ATOMIC_RELEASE);
+        }
+    };
+
     switch (msg.opcode) {
         case CtrlOpcode::kTcpRmaRead: {
             resp.data.resize(req.length);
@@ -1829,8 +2344,29 @@ void Node::HandleTcpRmaRequest(const ControlMessage& msg) {
                 q->HardFenceEpochForRemote(UINT64_MAX);
             }
             uint64_t old_v = 0;
-            st = tcp_regions_->CompareAndSwap(req.region_id, req.remote_offset, req.compare_or_arg,
-                                              req.swap_or_add, &old_v, req.queue_id, table_imm);
+            bool used_loopback = false;
+            const int lb_nic = SelectHealthyLoopbackNicLocked();
+            if (lb_nic >= 0) {
+                Status lbst = ExecuteLoopbackCasLocked(
+                    static_cast<size_t>(lb_nic), req.region_id, req.remote_offset,
+                    req.compare_or_arg, req.swap_or_add, &old_v);
+                if (lbst.code() != StatusCode::kTransportError &&
+                    lbst.code() != StatusCode::kNotSupported) {
+                    st = lbst;
+                    used_loopback = true;
+                    if (st.ok()) {
+                        record_table_inbound_log(old_v);
+                    }
+                }
+            }
+            if (!used_loopback) {
+                if (lb_nic < 0) {
+                    HardFenceAllPeerRcQueues();
+                }
+                st = tcp_regions_->CompareAndSwap(req.region_id, req.remote_offset,
+                                                  req.compare_or_arg, req.swap_or_add, &old_v,
+                                                  req.queue_id, table_imm);
+            }
             resp.atomic_old_value = old_v;
             if (st.ok()) record_queue_inbound_log(old_v);
             break;
@@ -1841,8 +2377,28 @@ void Node::HandleTcpRmaRequest(const ControlMessage& msg) {
                 q->HardFenceEpochForRemote(UINT64_MAX);
             }
             uint64_t old_v = 0;
-            st = tcp_regions_->FetchAndAdd(req.region_id, req.remote_offset, req.swap_or_add,
-                                           &old_v, req.queue_id, table_imm);
+            bool used_loopback = false;
+            const int lb_nic = SelectHealthyLoopbackNicLocked();
+            if (lb_nic >= 0) {
+                Status lbst = ExecuteLoopbackFaaLocked(
+                    static_cast<size_t>(lb_nic), req.region_id, req.remote_offset, req.swap_or_add,
+                    &old_v);
+                if (lbst.code() != StatusCode::kTransportError &&
+                    lbst.code() != StatusCode::kNotSupported) {
+                    st = lbst;
+                    used_loopback = true;
+                    if (st.ok()) {
+                        record_table_inbound_log(old_v);
+                    }
+                }
+            }
+            if (!used_loopback) {
+                if (lb_nic < 0) {
+                    HardFenceAllPeerRcQueues();
+                }
+                st = tcp_regions_->FetchAndAdd(req.region_id, req.remote_offset, req.swap_or_add,
+                                               &old_v, req.queue_id, table_imm);
+            }
             resp.atomic_old_value = old_v;
             if (st.ok()) record_queue_inbound_log(old_v);
             break;
@@ -1905,12 +2461,14 @@ void Node::OnControlMessage(const ControlMessage& msg) {
         case CtrlOpcode::kQpFence: {
             QpFenceMsg f{};
             if (DecodeQpFence(msg.payload.data(), msg.payload.size(), &f).ok()) {
-                const NodeId src = msg.src_node_id;
-                const uint64_t cid = msg.corr_id;
-                std::lock_guard<std::mutex> lk(qp_req_mu_);
-                qp_req_tasks_.push_back(
-                    [this, src, cid, f]() { HandleQpFence(src, cid, f); });
-                qp_req_cv_.notify_one();
+                HandleQpFence(msg.src_node_id, msg.corr_id, f);
+            }
+            break;
+        }
+        case CtrlOpcode::kQpFenceBatch: {
+            QpFenceBatchMsg fb{};
+            if (DecodeQpFenceBatch(msg.payload.data(), msg.payload.size(), &fb).ok()) {
+                HandleQpFenceBatch(msg.src_node_id, msg.corr_id, fb);
             }
             break;
         }
@@ -2103,8 +2661,12 @@ void Node::OnLocalNicEvent(const NicMonitorEvent& ev) {
         }
     }
 
-    // 1) Push bilateral kNicEvent onto surviving TcpBond subflows IMMEDIATELY (zero mlx5 ioctl
-    //    delay before notifying peers!).
+    // 1) Drain dead NIC's inbound IMM CQ (< 2us ring read) BEFORE broadcasting kNicEvent(kDown)
+    //    so by the time peers receive kNicEvent(kDown), this dead port's inbound CompletionLog
+    //    is 100% finalized with zero mlx5 firmware ioctl delay!
+    if (ev.new_state == NicState::kDown) {
+        DrainImmCqBounded(ev.nic_id);
+    }
     if (ctrl_mux_) {
         ctrl_mux_->SetLocalTopology(SnapshotLocalNicDescs(), SnapshotLocalMrDescs());
         if (ev.new_state == NicState::kDown) {
@@ -2176,15 +2738,28 @@ void Node::OnLocalNicEvent(const NicMonitorEvent& ev) {
                 bool any_unbridged = false;
 
                 peer->batch_switch_inflight.fetch_add(1);
-                // Fence all affected dead RC QPs upfront so no sibling worker can post a
-                // 500ms-stalling atomic on an unfenced dead QP while holding `tier_atomic_mu`
-                // during `multi_remote_hca_active` DC bridge installation.
-                for (const auto& q : affected) {
-                    if (q->CurrentPath().local_nic == broken_local) {
-                        q->FenceCurrentRcImmediately();
+                struct DcPlanItem {
+                    std::shared_ptr<LogicalQueue> q;
+                    PathId next_path;
+                    uint64_t old_ep = 0;
+                };
+                std::vector<DcPlanItem> dc_plan;
+                std::vector<std::pair<std::shared_ptr<LogicalQueue>, uint64_t>> fence_targets;
+                dc_plan.reserve(affected.size());
+                fence_targets.reserve(affected.size());
+
+                // Soft-or-hard fence local dead-NIC QPs in ~50ns for idle QPs while tracking
+                // which QPs actually had unacknowledged WQEs in flight at fault time.
+                std::vector<uint8_t> had_inflight(affected.size(), 0);
+                for (size_t qi = 0; qi < affected.size(); ++qi) {
+                    if (affected[qi]->CurrentPath().local_nic == broken_local) {
+                        had_inflight[qi] =
+                            affected[qi]->FenceCurrentRcAndCheckInflight() ? 1u : 0u;
                     }
                 }
-                for (const auto& q : affected) {
+
+                for (size_t qi = 0; qi < affected.size(); ++qi) {
+                    const auto& q = affected[qi];
                     const PathId cur_p = q->CurrentPath();
                     if (cur_p.local_nic != broken_local) {
                         continue;
@@ -2192,20 +2767,36 @@ void Node::OnLocalNicEvent(const NicMonitorEvent& ev) {
                     const PathId next_path =
                         pol.select_path ? pol.select_path(candidates, cur_p, q->queue_id())
                                         : PathId{};
-                    if (next_path.valid() &&
-                        dc_plugin_->HasUsablePath(peer->peer_node_id, next_path)) {
+                    if (next_path.valid() && EnsurePeerDcPath(peer, next_path)) {
                         AdjustCandidateLoad(&candidates, cur_p, next_path);
-                        const uint64_t next_ep = q->CurrentEpoch() + 1;
-                        // `InstallActiveRoute` atomically installs `kRdmaDc` AND fences the old
-                        // RC route under `route_mu_`, avoiding premature data-path double-switches.
-                        q->InstallActiveRoute(nullptr, TransportTier::kRdmaDc, next_path, next_ep,
-                                              rsn + "->dc_bridge", /*is_rebalance=*/false,
-                                              SteadyUs() - t0);
-                        bridged_dc.push_back(q);
+                        const uint64_t old_ep = q->CurrentEpoch();
+                        dc_plan.push_back({q, next_path, old_ep});
+                        if (q->CurrentTier() == TransportTier::kRdmaRc && old_ep > 0) {
+                            if (had_inflight[qi] != 0u) {
+                                fence_targets.emplace_back(q, old_ep);
+                            } else {
+                                // Idle QP had zero unacknowledged WQEs in flight when fenced.
+                                q->MarkRemoteEpochFenced(old_ep);
+                            }
+                        }
                     } else {
                         q->FenceCurrentRcImmediately();
                         any_unbridged = true;
                     }
+                }
+
+                // Enforce Fence-Before-Switch for QPs with in-flight WQEs in 1 batched OOB RTT
+                // before activating RDMA_DC routes.
+                if (!config_.disable_bilateral_push && !fence_targets.empty()) {
+                    FenceRemoteQueuesBatch(peer->peer_node_id, fence_targets);
+                }
+
+                for (const auto& item : dc_plan) {
+                    const uint64_t next_ep = std::max(item.old_ep, item.q->CurrentEpoch()) + 1;
+                    item.q->InstallActiveRoute(nullptr, TransportTier::kRdmaDc, item.next_path,
+                                               next_ep, rsn + "->dc_bridge",
+                                               /*is_rebalance=*/false, SteadyUs() - t0);
+                    bridged_dc.push_back(item.q);
                 }
 
                 if (!bridged_dc.empty() && config_.node_id <= peer->peer_node_id) {
@@ -2316,6 +2907,14 @@ void Node::HandleRemoteNicEvent(const NicEventMsg& ev) {
                         q->FenceCurrentRcImmediately();
                     }
                 }
+                struct DcPlanItem {
+                    std::shared_ptr<LogicalQueue> q;
+                    PathId next_path;
+                    uint64_t old_ep = 0;
+                };
+                std::vector<DcPlanItem> dc_plan;
+                dc_plan.reserve(affected.size());
+
                 for (const auto& q : affected) {
                     const PathId cur_p = q->CurrentPath();
                     if (cur_p.remote_nic != broken_remote) {
@@ -2324,18 +2923,28 @@ void Node::HandleRemoteNicEvent(const NicEventMsg& ev) {
                     const PathId next_path =
                         pol.select_path ? pol.select_path(candidates, cur_p, q->queue_id())
                                         : PathId{};
-                    if (next_path.valid() &&
-                        dc_plugin_->HasUsablePath(peer->peer_node_id, next_path)) {
+                    if (next_path.valid() && EnsurePeerDcPath(peer, next_path)) {
                         AdjustCandidateLoad(&candidates, cur_p, next_path);
-                        const uint64_t next_ep = q->CurrentEpoch() + 1;
-                        q->InstallActiveRoute(nullptr, TransportTier::kRdmaDc, next_path, next_ep,
-                                              rsn + "->dc_bridge", /*is_rebalance=*/false,
-                                              SteadyUs() - t0);
-                        bridged_dc.push_back(q);
+                        const uint64_t old_ep = q->CurrentEpoch();
+                        dc_plan.push_back({q, next_path, old_ep});
                     } else {
                         q->FenceCurrentRcImmediately();
                         any_unbridged = true;
                     }
+                }
+
+                // Remote responder's physical port is kDown and its IMM CQ was drained prior to
+                // broadcasting kNicEvent(kDown): mark prior RC epoch fenced without triggering
+                // synchronous per-QP firmware ibv_modify_qp(ERR) storms on the dead remote port!
+                for (const auto& item : dc_plan) {
+                    if (item.old_ep > 0) {
+                        item.q->MarkRemoteEpochFenced(item.old_ep);
+                    }
+                    const uint64_t next_ep = std::max(item.old_ep, item.q->CurrentEpoch()) + 1;
+                    item.q->InstallActiveRoute(nullptr, TransportTier::kRdmaDc, item.next_path,
+                                               next_ep, rsn + "->dc_bridge",
+                                               /*is_rebalance=*/false, SteadyUs() - t0);
+                    bridged_dc.push_back(item.q);
                 }
 
                 if (!bridged_dc.empty() && config_.node_id <= peer->peer_node_id) {
@@ -2444,6 +3053,7 @@ Status Node::SwitchAffectedQueues(const std::shared_ptr<PeerSession>& peer,
         std::vector<std::shared_ptr<LogicalQueue>> to_open_rc;
         std::vector<PathId> target_paths;
         std::vector<uint64_t> new_epochs;
+        std::vector<std::pair<std::shared_ptr<LogicalQueue>, uint64_t>> tcp_to_install;
 
         for (size_t i = 0; i < affected.size(); ++i) {
             const auto& q = affected[i];
@@ -2460,9 +3070,21 @@ Status Node::SwitchAffectedQueues(const std::shared_ptr<PeerSession>& peer,
                 target_paths.push_back(next_path);
                 new_epochs.push_back(next_ep);
             } else if (config_.enable_tcp_fallback) {
-                q->InstallActiveRoute(nullptr, TransportTier::kTcp, PathId{}, next_ep,
-                                      reason + "->tcp_fallback", /*is_rebalance=*/false,
-                                      SteadyUs() - batch_start_us);
+                tcp_to_install.emplace_back(q, expected_epochs[i]);
+            }
+        }
+
+        if (!tcp_to_install.empty()) {
+            if (!(broken_local_nic >= 0 && config_.disable_bilateral_push)) {
+                FenceRemoteQueuesBatch(peer->peer_node_id, tcp_to_install);
+            }
+            for (const auto& item : tcp_to_install) {
+                const uint64_t next_ep =
+                    std::max(item.second, item.first->CurrentEpoch()) + 1 +
+                    static_cast<uint64_t>(attempt);
+                item.first->InstallActiveRoute(nullptr, TransportTier::kTcp, PathId{}, next_ep,
+                                               reason + "->tcp_fallback", /*is_rebalance=*/false,
+                                               SteadyUs() - batch_start_us);
             }
         }
 
@@ -2489,11 +3111,22 @@ Status Node::SwitchAffectedQueues(const std::shared_ptr<PeerSession>& peer,
     }
 
     if (config_.enable_tcp_fallback) {
+        std::vector<std::pair<std::shared_ptr<LogicalQueue>, uint64_t>> tcp_rem;
         for (size_t i = 0; i < affected.size(); ++i) {
             if (affected[i]->CurrentEpoch() == expected_epochs[i]) {
-                affected[i]->InstallActiveRoute(
-                    nullptr, TransportTier::kTcp, PathId{}, expected_epochs[i] + 4,
-                    reason + "->rc_open_failed_tcp", /*is_rebalance=*/false);
+                tcp_rem.emplace_back(affected[i], expected_epochs[i]);
+            }
+        }
+        if (!tcp_rem.empty()) {
+            if (!(broken_local_nic >= 0 && config_.disable_bilateral_push)) {
+                FenceRemoteQueuesBatch(peer->peer_node_id, tcp_rem);
+            }
+            for (const auto& item : tcp_rem) {
+                if (item.first->CurrentEpoch() == item.second) {
+                    item.first->InstallActiveRoute(
+                        nullptr, TransportTier::kTcp, PathId{}, item.second + 4,
+                        reason + "->rc_open_failed_tcp", /*is_rebalance=*/false);
+                }
             }
         }
     }
@@ -2504,11 +3137,49 @@ void Node::FenceRemoteQueueEpoch(NodeId peer_node_id, QueueId queue_id, uint64_t
     if (old_epoch == 0 || !ctrl_mux_) {
         return;
     }
+    auto q = GetQueue(peer_node_id, queue_id);
+    if (q && q->IsRemoteEpochFenced(old_epoch)) {
+        return;
+    }
     CtrlOpcode fop{};
     std::vector<uint8_t> fbuf;
-    (void)ctrl_mux_->SendRequest(
+    Status fst = ctrl_mux_->SendRequest(
         peer_node_id, CtrlOpcode::kQpFence,
         EncodeQpFence({queue_id, old_epoch}), &fop, &fbuf, 500);
+    if (fst.ok() && fop == CtrlOpcode::kQpFenceAck && q) {
+        q->MarkRemoteEpochFenced(old_epoch);
+    }
+}
+
+void Node::FenceRemoteQueuesBatch(
+    NodeId peer_node_id,
+    const std::vector<std::pair<std::shared_ptr<LogicalQueue>, uint64_t>>& targets) {
+    if (targets.empty() || !ctrl_mux_) {
+        return;
+    }
+    QpFenceBatchMsg req{};
+    std::vector<std::pair<std::shared_ptr<LogicalQueue>, uint64_t>> pending;
+    req.entries.reserve(targets.size());
+    pending.reserve(targets.size());
+    for (const auto& item : targets) {
+        if (!item.first || item.second == 0 || item.first->IsRemoteEpochFenced(item.second)) {
+            continue;
+        }
+        req.entries.push_back({item.first->queue_id(), item.second});
+        pending.push_back(item);
+    }
+    if (req.entries.empty()) {
+        return;
+    }
+    CtrlOpcode fop{};
+    std::vector<uint8_t> fbuf;
+    Status fst = ctrl_mux_->SendRequest(
+        peer_node_id, CtrlOpcode::kQpFenceBatch, EncodeQpFenceBatch(req), &fop, &fbuf, 500);
+    if (fst.ok() && fop == CtrlOpcode::kQpFenceBatchAck) {
+        for (const auto& item : pending) {
+            item.first->MarkRemoteEpochFenced(item.second);
+        }
+    }
 }
 
 Status Node::SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
@@ -2526,6 +3197,7 @@ Status Node::SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
     }
 
     const uint64_t sw_t0 = SteadyUs();
+    const bool was_rc = (q->CurrentTier() == TransportTier::kRdmaRc && expected_epoch > 0);
     q->FenceCurrentRcImmediately();
 
     // Coalesce onto an already-running PeerSession batch switch if one is in flight!
@@ -2547,8 +3219,8 @@ Status Node::SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
 
     // Fence-and-Drain-Before-Replay Invariant: unconditionally fence responder's old RC QP and
     // drain its inbound IMM CQ before the initiator inspects `inbound_log_` or replays, even when
-    // `kNicEvent(kDown)` already arrived (since `OnLocalNicEvent` broadcasts before `DrainImmCqOnce`).
-    if (fence_remote_explicitly) {
+    // `kNicEvent(kDown)` already arrived.
+    if (fence_remote_explicitly || was_rc) {
         FenceRemoteQueueEpoch(q->peer_->peer_node_id, q->queue_id(), expected_epoch);
     }
 
@@ -2575,10 +3247,7 @@ Status Node::SwitchSingleQueue(const std::shared_ptr<LogicalQueue>& q,
         const PathId next_path =
             pol.select_path ? pol.select_path(candidates, q->CurrentPath(), q->queue_id())
                             : PathId{};
-        if (next_path.valid() && !dc_plugin_->HasUsablePath(q->peer_->peer_node_id, next_path)) {
-            SyncPeerDcPaths(q->peer_);
-        }
-        if (next_path.valid() && dc_plugin_->HasUsablePath(q->peer_->peer_node_id, next_path)) {
+        if (next_path.valid() && EnsurePeerDcPath(q->peer_, next_path)) {
             const uint64_t next_ep = expected_epoch + 1;
             q->InstallActiveRoute(nullptr, TransportTier::kRdmaDc, next_path, next_ep,
                                   reason + "->dc_bridge", /*is_rebalance=*/false,

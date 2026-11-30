@@ -6,27 +6,25 @@ VNum: 4
 [0m[33m[gen_output.cc:182] Alloc local memory: 400 MB. Waiting...
 [0m[33m[gen_output.cc:212] Running on isolation level: 1
 [0m[33m[gen_output.cc:213] Executing...
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140071550316560 remote_addr=140167099932688 remote_rkey=480768
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140071550316560 remote_addr=140167099932688 remote_rkey=480768
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=140071550316560 remote_addr=139916558925840 remote_rkey=1580032
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=140071550316560 remote_addr=139916558925840 remote_rkey=1580032
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=140071550316560 remote_addr=140311169216528 remote_rkey=16640
-[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=140071550316560 remote_addr=140311169216528 remote_rkey=16640
-[0mEVENT t_ns=438237317783353 wall_ns=1795612560595020958 name=switch_start device=0
-EVENT t_ns=438237317805765 wall_ns=1795612560595043441 name=dcqp_active device=1
-EVENT t_ns=438237318616298 wall_ns=1795612560595853963 name=switch_start device=0
-EVENT t_ns=438237318619814 wall_ns=1795612560595857510 name=dcqp_active device=1
-RECOVERY_STAT mode=SELECTIVE correct=2 incorrect=0 reads=1 drained=0 wall_ns=1795612560595992053 fail=0
-RECOVERY_STAT mode=SELECTIVE correct=1 incorrect=0 reads=1 drained=0 wall_ns=1795612560596712617 fail=0
-EVENT t_ns=438237336373083 wall_ns=1795612560613610779 name=rc_ready device=1
-EVENT t_ns=438237336678768 wall_ns=1795612560613916464 name=rc_ready device=1
-TPCC_CHECK begin snap=29394
-TPCC_CHECK_NOTE w=1 d=6 o=806 kind=ol_extra ol_cnt=5 extra_i_id=1199
-TPCC_CHECK_NOTE w=1 d=8 o=352 kind=ol_extra ol_cnt=6 extra_i_id=6991
-TPCC_CHECK_YTD w=1 w_ytd=45919668.00 sum_d_ytd=45870410.50 delta=49257.50 dist_fail=0
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140384428593168 remote_addr=139848237957136 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140384428593168 remote_addr=139848237957136 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=140384428593168 remote_addr=139664755535888 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=140384428593168 remote_addr=139664755535888 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=140384428593168 remote_addr=140360903843856 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=140384428593168 remote_addr=140360903843856 remote_rkey=1583104
+[0mEVENT t_ns=879504045911375 wall_ns=1796053827323149061 name=switch_start device=0
+EVENT t_ns=879504045938205 wall_ns=1796053827323175891 name=dcqp_active device=1
+EVENT t_ns=879504045943696 wall_ns=1796053827323181402 name=switch_start device=0
+EVENT t_ns=879504045945329 wall_ns=1796053827323183025 name=dcqp_active device=1
+RECOVERY_STAT mode=SELECTIVE correct=1 incorrect=0 reads=1 drained=0 wall_ns=1796053827323223200 fail=0
+RECOVERY_STAT mode=SELECTIVE correct=13 incorrect=0 reads=13 drained=0 wall_ns=1796053827323327497 fail=0
+EVENT t_ns=879504063147397 wall_ns=1796053827340385093 name=rc_ready device=1
+EVENT t_ns=879504063455416 wall_ns=1796053827340693112 name=rc_ready device=1
+TPCC_CHECK begin snap=29623
+TPCC_CHECK_YTD w=1 w_ytd=46345624.00 sum_d_ytd=46298105.50 delta=47518.50 dist_fail=0
 TPCC_CHECK_YTD w=2 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
-TPCC_CHECK pass=1 districts=20 orders=12687 order_missing=0 order_ahead=0 order_bad=0 ol_bad=2 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=49257.50
+TPCC_CHECK pass=1 districts=20 orders=12766 order_missing=0 order_ahead=0 order_bad=0 ol_bad=0 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=47518.50
 [33m[gen_output.cc:359] DONE
 [0m[33m[gen_output.cc:372] Generate results...
-[0mMotor 4.16375 3.9069 200.201 6037.74 49.7335 506.722
-TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-25@6:16:6.txt
+[0mMotor 4.2822 4.05206 202.084 5896.33 43.8325 486.144
+TP_PROBE_FILE ../../../bench_results/crash_tests/tpcc/tp_probe@Motor@2026-11-30@8:50:32.txt

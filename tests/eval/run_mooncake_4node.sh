@@ -193,7 +193,7 @@ for trial in $(seq 1 "${TRIALS}"); do
       cport=$((15400 + c))
       clog="${LOG}/notify_${proto}_c${c}_t${trial}.log"
       cerr="${LOG}/notify_${proto}_c${c}_t${trial}.err"
-      ssh -o BatchMode=yes "$h" "ulimit -l unlimited; MC_CLIENT_ID=${c} MC_EXTERNAL_CUT=1 MC_NOTIFY_PACE_MS=15 LD_LIBRARY_PATH=/tmp/mc_eval /tmp/mc_eval/mooncake_raid_eval notify_fault ${cip}:${cport} ${ep} ${proto} ${NOTIFY_BATCHES}" \
+      ssh -o BatchMode=yes "$h" "ulimit -l unlimited; MC_CLIENT_ID=${c} MC_EXTERNAL_CUT=1 MC_NOTIFY_PACE_MS=15 LD_LIBRARY_PATH=/tmp/mc_eval timeout 15 /tmp/mc_eval/mooncake_raid_eval notify_fault ${cip}:${cport} ${ep} ${proto} ${NOTIFY_BATCHES}" \
         >"${clog}" 2>"${cerr}" &
       pids+=($!)
     done

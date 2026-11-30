@@ -93,7 +93,7 @@ ax3.scatter(np.full(5, 1) + np.linspace(-0.10, 0.10, 5), ra_trials, color="#1111
 
 ax3.set_ylim(0, 7.6)
 ax3.set_xticks(x3)
-ax3.set_xticklabels(["Pure RC\nRebuild", "R-AID\nFailover"])
+ax3.set_xticklabels(["Pure RC\nRebuild", "R-AID\n(DC Bridge)"])
 ax3.set_ylabel("Failover Time (ms)")
 ax3.set_title("(c) RPC Failover (5 Runs)", fontweight="bold", pad=6)
 ax3.grid(axis="y", linestyle="--", alpha=0.35)

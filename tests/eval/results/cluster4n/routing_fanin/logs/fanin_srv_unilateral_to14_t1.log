@@ -1,0 +1,1 @@
+FANIN_SERVER_READY dc=disabled push=0 rc_to=14 ip0=10.10.1.1:20208 ip1=10.10.1.2:20209

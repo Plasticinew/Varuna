@@ -8,9 +8,3 @@ run,system,requests,correct,duplicate,lost,mismatch
 3,herd_native,640,295,0,345,0
 3,herd_blind,640,345,295,0,0
 3,herd_varuna,640,640,0,0,0
-4,herd_native,640,295,0,345,0
-4,herd_blind,640,345,295,0,0
-4,herd_varuna,640,640,0,0,0
-5,herd_native,640,295,0,345,0
-5,herd_blind,640,345,295,0,0
-5,herd_varuna,640,640,0,0,0

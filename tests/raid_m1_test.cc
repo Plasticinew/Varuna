@@ -10,8 +10,10 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
+#include "raid/completion_log.h"
 #include "raid/core/ctrl_protocol.h"
 #include "raid/core/nic_monitor.h"
 #include "raid/core/tcp_bond.h"
@@ -143,6 +145,46 @@ void TestProtocolRoundTrip() {
     QpFenceMsg fm2{};
     CHECK_OK(DecodeQpFence(enc_f.data(), enc_f.size(), &fm2), "DecodeQpFence");
     CHECK_TRUE(fm2.queue_id == 777 && fm2.old_path_epoch == 3, "QpFence");
+
+    // Verify batched QP fence wire round-trip (`kQpFenceBatch` / `kQpFenceBatchAck`).
+    QpFenceBatchMsg fbm{};
+    for (uint32_t i = 0; i < 32; ++i) {
+        fbm.entries.push_back({1000u + i, 5u + i});
+    }
+    auto enc_fb = EncodeQpFenceBatch(fbm);
+    QpFenceBatchMsg fbm2{};
+    CHECK_OK(DecodeQpFenceBatch(enc_fb.data(), enc_fb.size(), &fbm2), "DecodeQpFenceBatch");
+    CHECK_TRUE(fbm2.entries.size() == 32 && fbm2.entries[31].queue_id == 1031u &&
+                   fbm2.entries[31].old_path_epoch == 36u,
+               "QpFenceBatch entries");
+
+    QpFenceBatchAckMsg fba{32, 0};
+    auto enc_fba = EncodeQpFenceBatchAck(fba);
+    QpFenceBatchAckMsg fba2{};
+    CHECK_OK(DecodeQpFenceBatchAck(enc_fba.data(), enc_fba.size(), &fba2),
+             "DecodeQpFenceBatchAck");
+    CHECK_TRUE(fba2.fenced_count == 32 && fba2.status == 0, "QpFenceBatchAck");
+
+    // Verify collision-free 64-bit `MakeCasUid` / `IsCasUid` across 4,096 nodes and all
+    // 16,384 bijective queue slots.
+    CHECK_TRUE(!IsCasUid(0ULL) && !IsCasUid(1ULL) && !IsCasUid(UINT64_MAX),
+               "Normal values not tagged as CasUid");
+    CHECK_TRUE(!IsCasUid(kCasUidPrefixVal), "Zero-timestamp prefix rejected by IsCasUid");
+    {
+        std::unordered_set<uint64_t> uids;
+        uids.reserve(kMaxCasUidQueueSlots * 4);
+        for (uint32_t qslot = 0; qslot < kMaxCasUidQueueSlots; ++qslot) {
+            const uint16_t slot = static_cast<uint16_t>(qslot & 0x3FFu);
+            const uint16_t ts = static_cast<uint16_t>((qslot % 0x3FFFu) + 1u);
+            const uint64_t u = MakeCasUid(4095u, qslot, slot, ts);
+            CHECK_TRUE(IsCasUid(u), "MakeCasUid satisfies IsCasUid");
+            CHECK_TRUE(UnpackCasUidNodeId(u) == 4095u, "UnpackCasUidNodeId == 4095");
+            CHECK_TRUE(UnpackCasUidQueueSlot(u) == qslot, "UnpackCasUidQueueSlot bijective");
+            CHECK_TRUE(UnpackCasUidTimestamp(u) == ts, "UnpackCasUidTimestamp bijective");
+            CHECK_TRUE(UnpackCasUidSlot(u) == slot, "UnpackCasUidSlot bijective");
+            CHECK_TRUE(uids.insert(u).second, "Zero collision across all 16,384 queue slots");
+        }
+    }
 
     std::cout << "[PASS] TestProtocolRoundTrip" << std::endl;
 }

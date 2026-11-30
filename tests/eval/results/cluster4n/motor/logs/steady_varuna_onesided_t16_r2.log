@@ -1,0 +1,86 @@
+--------------
+VNum: 4
+--------------
+[33m[meta_manager.cc:38] All hash table meta received
+[0m[33m[meta_manager.cc:127] All remote mr meta received!
+[0m[33m[gen_output.cc:182] Alloc local memory: 3200 MB. Waiting...
+[0m[33m[gen_output.cc:212] Running on isolation level: 1
+[0m[33m[gen_output.cc:213] Executing...
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=16 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=4 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=12 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=13 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=10 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=3 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=1 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=17 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=9 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=2 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=18 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=19 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=14 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=6 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=20 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=21 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=5 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=8 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=22 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=11 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=23 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=24 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=25 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=15 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=26 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=7 local_addr=140442595217424 remote_addr=140304135970832 remote_rkey=78592
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=27 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=29 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=30 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=28 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=31 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=33 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=34 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=32 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=35 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=36 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=37 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=39 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=38 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=41 local_addr=140442595217424 remote_addr=140175981776912 remote_rkey=1582848
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=40 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=42 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=43 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=44 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=45 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=46 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=47 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0m[33m[QP.hpp:40] RCQP (raid::core::LogicalQueue) created! qid=48 local_addr=140442595217424 remote_addr=140671923048464 remote_rkey=1583104
+[0mTPCC_CHECK begin snap=151150
+TPCC_CHECK_YTD w=1 w_ytd=33683732.00 sum_d_ytd=33679883.25 delta=3848.75 dist_fail=0
+TPCC_CHECK_YTD w=2 w_ytd=33597908.00 sum_d_ytd=33595435.00 delta=2473.00 dist_fail=0
+TPCC_CHECK_YTD w=3 w_ytd=33403222.00 sum_d_ytd=33399354.25 delta=3867.75 dist_fail=0
+TPCC_CHECK_YTD w=4 w_ytd=33710408.00 sum_d_ytd=33709193.25 delta=1214.75 dist_fail=0
+TPCC_CHECK_YTD w=5 w_ytd=33663124.00 sum_d_ytd=33663095.00 delta=29.00 dist_fail=0
+TPCC_CHECK_YTD w=6 w_ytd=33539474.00 sum_d_ytd=33543021.50 delta=-3547.50 dist_fail=0
+TPCC_CHECK_YTD w=7 w_ytd=33590296.00 sum_d_ytd=33597234.50 delta=-6938.50 dist_fail=0
+TPCC_CHECK_YTD w=8 w_ytd=33646248.00 sum_d_ytd=33649124.25 delta=-2876.25 dist_fail=0
+TPCC_CHECK_YTD w=9 w_ytd=33547866.00 sum_d_ytd=33551193.50 delta=-3327.50 dist_fail=0
+TPCC_CHECK_YTD w=10 w_ytd=33597516.00 sum_d_ytd=33602432.75 delta=-4916.75 dist_fail=0
+TPCC_CHECK_YTD w=11 w_ytd=33750404.00 sum_d_ytd=33767581.25 delta=-17177.25 dist_fail=0
+TPCC_CHECK_YTD w=12 w_ytd=33680280.00 sum_d_ytd=33691164.50 delta=-10884.50 dist_fail=0
+TPCC_CHECK_YTD w=13 w_ytd=33480338.00 sum_d_ytd=33488107.50 delta=-7769.50 dist_fail=0
+TPCC_CHECK_YTD w=14 w_ytd=33652924.00 sum_d_ytd=33651695.50 delta=1228.50 dist_fail=0
+TPCC_CHECK_YTD w=15 w_ytd=33556552.00 sum_d_ytd=33554183.25 delta=2368.75 dist_fail=0
+TPCC_CHECK_YTD w=16 w_ytd=33723448.00 sum_d_ytd=33729922.50 delta=-6474.50 dist_fail=0
+TPCC_CHECK_YTD w=17 w_ytd=33464026.00 sum_d_ytd=33477712.25 delta=-13686.25 dist_fail=0
+TPCC_CHECK_YTD w=18 w_ytd=33653112.00 sum_d_ytd=33649990.25 delta=3121.75 dist_fail=0
+TPCC_CHECK_YTD w=19 w_ytd=33476154.00 sum_d_ytd=33475038.25 delta=1115.75 dist_fail=0
+TPCC_CHECK_YTD w=20 w_ytd=33509116.00 sum_d_ytd=33511397.75 delta=-2281.75 dist_fail=0
+TPCC_CHECK_YTD w=21 w_ytd=33373934.00 sum_d_ytd=33377192.75 delta=-3258.75 dist_fail=0
+TPCC_CHECK_YTD w=22 w_ytd=33891280.00 sum_d_ytd=33892332.25 delta=-1052.25 dist_fail=0
+TPCC_CHECK_NOTE w=23 d=6 o=400 kind=ol_extra ol_cnt=11 extra_i_id=6031
+TPCC_CHECK_YTD w=23 w_ytd=33566600.00 sum_d_ytd=33564152.75 delta=2447.25 dist_fail=0
+TPCC_CHECK_YTD w=24 w_ytd=30000000.00 sum_d_ytd=30000000.00 delta=0.00 dist_fail=0
+TPCC_CHECK pass=1 districts=240 orders=106840 order_missing=0 order_ahead=0 order_bad=0 ol_bad=1 delivery_bad=0 new_order_bad=0 zip_bad=0 ytd_bad=0 bad_next=0 read_fail=0 first=0:0:0 max_ytd_delta=17177.25
+[33m[gen_output.cc:359] DONE
+[0m[33m[gen_output.cc:372] Generate results...
+[0mMotor 30.1062 29.1576 257.156 5974.53 38.2732 491.08

@@ -409,6 +409,53 @@ Status DecodeQpFenceAck(const uint8_t* data, size_t len, QpFenceAckMsg* out) {
     return Status::Ok();
 }
 
+std::vector<uint8_t> EncodeQpFenceBatch(const QpFenceBatchMsg& msg) {
+    ByteWriter w;
+    w.WriteU32(static_cast<uint32_t>(msg.entries.size()));
+    for (const auto& ent : msg.entries) {
+        w.WriteU64(ent.queue_id);
+        w.WriteU64(ent.old_path_epoch);
+    }
+    return w.Take();
+}
+
+Status DecodeQpFenceBatch(const uint8_t* data, size_t len, QpFenceBatchMsg* out) {
+    if (out == nullptr) {
+        return Status::InvalidArgument("DecodeQpFenceBatch requires non-null out");
+    }
+    ByteReader r(data, len);
+    uint32_t count = 0;
+    if (!r.ReadU32(&count) || count > 16384u) {
+        return Status::InvalidArgument("Malformed QpFenceBatchMsg count");
+    }
+    out->entries.resize(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        if (!r.ReadU64(&out->entries[i].queue_id) ||
+            !r.ReadU64(&out->entries[i].old_path_epoch)) {
+            return Status::InvalidArgument("Malformed QpFenceBatchMsg entry");
+        }
+    }
+    return Status::Ok();
+}
+
+std::vector<uint8_t> EncodeQpFenceBatchAck(const QpFenceBatchAckMsg& msg) {
+    ByteWriter w;
+    w.WriteU32(msg.fenced_count);
+    w.WriteU8(msg.status);
+    return w.Take();
+}
+
+Status DecodeQpFenceBatchAck(const uint8_t* data, size_t len, QpFenceBatchAckMsg* out) {
+    if (out == nullptr) {
+        return Status::InvalidArgument("DecodeQpFenceBatchAck requires non-null out");
+    }
+    ByteReader r(data, len);
+    if (!r.ReadU32(&out->fenced_count) || !r.ReadU8(&out->status)) {
+        return Status::InvalidArgument("Malformed QpFenceBatchAckMsg");
+    }
+    return Status::Ok();
+}
+
 std::vector<uint8_t> EncodeMrSync(const MrSyncMsg& msg) {
     ByteWriter w;
     w.WriteU8(msg.is_register ? 1 : 0);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -11,6 +12,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "raid/completion_log.h"
@@ -147,6 +149,8 @@ public:
     bool RecoveryTelemetry() const { return recovery_telemetry_.load(); }
     void SetOneSidedWitness(bool enabled) { onesided_witness_.store(enabled); }
     bool OneSidedWitness() const { return onesided_witness_.load(); }
+    void SetCasFastPath(bool enabled) { cas_fast_path_.store(enabled, std::memory_order_release); }
+    bool CasFastPath() const { return cas_fast_path_.load(std::memory_order_acquire); }
 
     // ==================== Symmetric RMA Operations ====================
     Status Read(void* local_buf,
@@ -419,7 +423,13 @@ private:
                             uint64_t duration_us = 0);
 
     void FenceCurrentRcImmediately();
+    bool FenceCurrentRcAndCheckInflight();
+    void HardFenceNoDrainForRemote(uint64_t max_epoch,
+                                   int16_t* prev_nic_out = nullptr,
+                                   int16_t* cur_nic_out = nullptr);
     void HardFenceEpochForRemote(uint64_t max_epoch);
+    void MarkRemoteEpochFenced(uint64_t epoch);
+    bool IsRemoteEpochFenced(uint64_t epoch) const;
     bool TryReserveOpenEpoch(uint64_t epoch);
     void ClearPendingOpenEpoch(uint64_t epoch);
     uint64_t PendingOpenEpoch() const;
@@ -428,6 +438,7 @@ private:
     Node* node_ = nullptr;
     std::shared_ptr<PeerSession> peer_;
     const QueueId queue_id_ = 0;
+    const uint16_t uid_qslot_ = 0;
 
     mutable std::mutex route_mu_;
     std::shared_ptr<RcRouteInstance> active_rc_;
@@ -435,6 +446,7 @@ private:
     std::atomic<TransportTier> active_tier_{TransportTier::kNone};
     PathId active_path_{};
     std::atomic<uint64_t> path_epoch_{0};
+    std::atomic<uint64_t> remote_fenced_epoch_{0};
     uint64_t pending_open_epoch_ = 0;
 
     std::atomic<TransportPolicy> policy_{TransportPolicy::kAuto};
@@ -443,6 +455,7 @@ private:
     std::atomic<FaaMode> chain_faa_mode_{FaaMode::kBlindRetransmit};
     std::atomic<bool> recovery_telemetry_{false};
     std::atomic<bool> onesided_witness_{false};
+    std::atomic<bool> cas_fast_path_{true};
     std::atomic<uint64_t> faa_hint_key_{~0ULL};
     std::atomic<uint64_t> faa_hint_val_{0};
     std::atomic<uint8_t> test_faa_fault_{0};
@@ -592,7 +605,33 @@ private:
         std::atomic<uint32_t> rr_seq{0};
     };
 
+    struct LoopbackAtomicEngine {
+        uint64_t nic_epoch = 0;
+        ibv_cq* cq = nullptr;
+        ibv_qp* qp = nullptr;
+        uint64_t* bounce_u64 = nullptr;
+        ibv_mr* bounce_mr = nullptr;
+    };
+
     explicit Node(NodeConfig cfg);
+
+    uint16_t AcquireQueueUidSlot();
+    void ReleaseQueueUidSlot(uint16_t slot);
+    void DestroyLoopbackAtomicsLocked();
+    int SelectHealthyLoopbackNicLocked() const;
+    bool EnsureLoopbackQpLocked(size_t nic_idx, const NicDesc& ldesc);
+    Status ExecuteLoopbackCasLocked(size_t nic_idx,
+                                    RegId region_id,
+                                    uint64_t offset,
+                                    uint64_t expected,
+                                    uint64_t desired,
+                                    uint64_t* old_out);
+    Status ExecuteLoopbackFaaLocked(size_t nic_idx,
+                                    RegId region_id,
+                                    uint64_t offset,
+                                    uint64_t add_val,
+                                    uint64_t* old_out);
+    void HardFenceAllPeerRcQueues();
 
     uint32_t SelectImmShard(size_t nic_idx, QueueId qid) noexcept;
     uint64_t RegisterImmRoute(const std::shared_ptr<LogicalQueue>& q,
@@ -601,10 +640,13 @@ private:
     void DetachQueueFromImmRoutes(const LogicalQueue* q);
     int DrainImmShardOnce(size_t nic_idx, uint32_t shard_idx);
     int DrainImmCqOnce(size_t nic_idx);
+    void DrainImmCqBounded(size_t nic_idx);
     void DrainAllImmCqs();
+    bool IsLocalNicUp(int16_t nic_id) const;
     void ImmCqWorkerLoop(size_t nic_idx, uint32_t shard_idx);
 
     bool ShouldUseDcBridge(size_t affected_queues) const;
+    bool EnsurePeerDcPath(const std::shared_ptr<PeerSession>& peer, PathId path);
     void SyncPeerDcPaths(const std::shared_ptr<PeerSession>& peer);
     void RebuildDcQueuesInBatches(const std::shared_ptr<PeerSession>& peer,
                                   std::vector<std::shared_ptr<LogicalQueue>> queues,
@@ -612,6 +654,7 @@ private:
 
     bool FindLocalMrForBuf(const void* buf, size_t len, NicId nic_id, uint32_t* lkey_out) const;
     bool LookupLocalMrRecord(const void* buf, size_t len, LocalMrRecord* out) const;
+    bool LookupLocalMrById(RegId region_id, LocalMrRecord* out) const;
     std::vector<MrDesc> SnapshotLocalMrDescs() const;
     std::vector<NicDesc> SnapshotLocalNicDescs() const;
 
@@ -627,6 +670,7 @@ private:
     void HandleQpOpenReq(NodeId src_node, uint64_t corr_id, const QpOpenBatchReq& req);
     void HandleQpReadyAck(NodeId src_node, const QpReadyAckMsg& ack);
     void HandleQpFence(NodeId src_node, uint64_t corr_id, const QpFenceMsg& msg);
+    void HandleQpFenceBatch(NodeId src_node, uint64_t corr_id, const QpFenceBatchMsg& msg);
     void HandleMrSync(NodeId src_node, const MrSyncMsg& msg);
     void HandleTcpRmaRequest(const ControlMessage& msg);
 
@@ -642,6 +686,9 @@ private:
                              bool fence_remote_explicitly);
 
     void FenceRemoteQueueEpoch(NodeId peer_node_id, QueueId queue_id, uint64_t old_epoch);
+    void FenceRemoteQueuesBatch(
+        NodeId peer_node_id,
+        const std::vector<std::pair<std::shared_ptr<LogicalQueue>, uint64_t>>& targets);
 
     Status OpenRcBatchOnPath(const std::shared_ptr<PeerSession>& peer,
                              const std::vector<std::shared_ptr<LogicalQueue>>& queues,
@@ -680,8 +727,14 @@ private:
     size_t next_imm_slot_hint_ = 1;
     std::array<ImmRouteSlot, kImmRouteSlotCap> imm_route_slots_{};
 
-    // Serializes responder-side CPU atomics (`kTcpRmaCas` / `kTcpRmaFaa`).
+    // Serializes responder-side atomics (`kTcpRmaCas` / `kTcpRmaFaa`) and HCA loopback QPs.
     std::mutex tcp_atomic_mu_;
+    std::vector<LoopbackAtomicEngine> loopback_atomics_;
+
+    // Bijective 14-bit queue slot allocator (0..16,383) for collision-free MakeCasUid.
+    std::mutex uid_slot_mu_;
+    std::array<uint64_t, kMaxCasUidQueueSlots / 64> uid_slot_bitmap_{};
+    uint16_t uid_slot_cursor_ = 0;
 
     mutable std::mutex mr_mu_;
     uint32_t next_region_id_ = 1;

@@ -30,6 +30,9 @@ PEERS=("${SSH_N1}" "${SSH_N2}" "${SSH_N3}")
 PEER_IP0=("10.10.1.3" "10.10.1.5" "10.10.1.7")
 PEER_IP1=("10.10.1.4" "10.10.1.6" "10.10.1.8")
 
+STAGE=${1:-all}
+TRIALS=${TRIALS:-5}
+
 restore_node_net() {
   local idx=$1
   local ip0=$((idx * 2 + 1))
@@ -80,6 +83,7 @@ done
 # ============================================================================
 # Experiment A: Dual-NIC 50 GbE Aggregation & Graceful Degradation
 # ============================================================================
+if [[ "${STAGE}" == "all" || "${STAGE}" == "agg" ]]; then
 echo "=== [Exp A] Dual-NIC RoutingPolicy Aggregation (HashSpread vs PreferSameRail vs StrictRail) ==="
 AGG_CSV="${OUT}/routing_agg_summary.csv"
 AGG_TL="${OUT}/routing_agg_timeline.csv"
@@ -131,27 +135,30 @@ else:
     print(txt[-600:])
 PY
 done
+fi
 
 # ============================================================================
 # Experiment B: 4-Node 3-to-1 Bilateral Broadcast Fan-in (node-1,2,3 -> node-0)
 # ============================================================================
-echo "=== [Exp B] 4-Node 3-to-1 Bilateral Broadcast Fan-in (3 clients x 32 QPs = 96 QPs -> node-0) ==="
+if [[ "${STAGE}" == "all" || "${STAGE}" == "fanin" ]]; then
+echo "=== [Exp B] 4-Node 3-to-1 Bilateral Broadcast Fan-in (3 clients x 32 QPs = 96 QPs -> node-0, ${TRIALS} trials) ==="
 FAN_CSV="${OUT}/fanin_4n_summary.csv"
 FAN_TL="${OUT}/fanin_4n_timeline.csv"
-echo "case_name,client_id,dc_mode,push,rc_to,qps,sw_count,sw_p50_us,sw_p99_us,sw_max_us,op_p50_us,op_p99_us,op_max_us,ops_rc,ops_dc,ops_tcp,errors" > "${FAN_CSV}"
-echo "case_name,client_id,t_ms,kops_s" > "${FAN_TL}"
+echo "case_name,client_id,dc_mode,push,rc_to,qps,sw_count,sw_p50_us,sw_p99_us,sw_max_us,op_p50_us,op_p99_us,op_max_us,ops_rc,ops_dc,ops_tcp,errors,trial" > "${FAN_CSV}"
+echo "case_name,client_id,t_ms,kops_s,trial" > "${FAN_TL}"
 
 PORT=20200
-for spec in "bilateral_auto:auto:1:14" "bilateral_rc:disabled:1:14" "unilateral_to17:disabled:0:17"; do
+for trial in $(seq 1 "${TRIALS}"); do
+for spec in "bilateral_auto:auto:1:14" "bilateral_rc:disabled:1:14" "unilateral_to14:disabled:0:14" "unilateral_to17:disabled:0:17"; do
   IFS=: read -r cname dcmode push rcto <<< "${spec}"
   wait_all_active
   P0=${PORT}; P1=$((PORT + 1)); PORT=$((PORT + 4))
-  echo "  -> case=${cname} (dc=${dcmode} push=${push} rc_to=${rcto}, 3 clients x 32 QPs)"
+  echo "  -> [trial ${trial}/${TRIALS}] case=${cname} (dc=${dcmode} push=${push} rc_to=${rcto}, 3 clients x 32 QPs)"
 
   # Start fanin_server on node-0
   ulimit -l unlimited
-  "${BIN}" fanin_server "${dcmode}" "${push}" "${rcto}" 10.10.1.1 "${P0}" 10.10.1.2 "${P1}" 9000 \
-    >"${LOG}/fanin_srv_${cname}.log" 2>&1 &
+  "${BIN}" fanin_server "${dcmode}" "${push}" "${rcto}" 10.10.1.1 "${P0}" 10.10.1.2 "${P1}" 14000 \
+    >"${LOG}/fanin_srv_${cname}_t${trial}.log" 2>&1 &
   SPID=$!
   sleep 0.8
 
@@ -162,8 +169,8 @@ for spec in "bilateral_auto:auto:1:14" "bilateral_rc:disabled:1:14" "unilateral_
     ip0="${PEER_IP0[$c]}"
     ip1="${PEER_IP1[$c]}"
     cid=$((c + 1))
-    clog="${LOG}/fanin_${cname}_c${cid}.log"
-    ssh -o BatchMode=yes "$h" "ulimit -l unlimited; /tmp/raid_4n/raid_cluster_eval fanin_client ${cid} ${dcmode} ${push} ${rcto} ${ip0} ${P0} ${ip1} ${P1} 10.10.1.1 ${P0} 32 5000" \
+    clog="${LOG}/fanin_${cname}_c${cid}_t${trial}.log"
+    ssh -o BatchMode=yes "$h" "ulimit -l unlimited; /tmp/raid_4n/raid_cluster_eval fanin_client ${cid} ${dcmode} ${push} ${rcto} ${ip0} ${P0} ${ip1} ${P1} 10.10.1.1 ${P0} 32 5500" \
       >"${clog}" 2>&1 &
     cpids+=($!)
   done
@@ -179,14 +186,14 @@ for spec in "bilateral_auto:auto:1:14" "bilateral_rc:disabled:1:14" "unilateral_
   wait_all_active
 
   for cid in 1 2 3; do
-    clog="${LOG}/fanin_${cname}_c${cid}.log"
-    python3 - "${cname}" "${cid}" "${clog}" "${FAN_CSV}" "${FAN_TL}" <<'PY'
+    clog="${LOG}/fanin_${cname}_c${cid}_t${trial}.log"
+    python3 - "${cname}" "${cid}" "${trial}" "${clog}" "${FAN_CSV}" "${FAN_TL}" <<'PY'
 import pathlib, re, sys
-cname, cid, logp, fcsv, tlcsv = sys.argv[1:]
+cname, cid, trial, logp, fcsv, tlcsv = sys.argv[1:]
 txt = pathlib.Path(logp).read_text(errors="replace")
 with open(tlcsv, "a") as tf:
     for m in re.finditer(r"FANIN_TL client=(\d+) t_ms=(\d+) kops_s=([0-9.]+)", txt):
-        tf.write(f"{cname},{m.group(1)},{m.group(2)},{m.group(3)}\n")
+        tf.write(f"{cname},{m.group(1)},{m.group(2)},{m.group(3)},{trial}\n")
 ms = re.search(
     r"FANIN_SUMMARY client=(\d+) dc=(\S+) push=(\d+) rc_to=(\d+) qps=(\d+) sw_count=(\d+) "
     r"sw_p50_us=([0-9.]+) sw_p99_us=([0-9.]+) sw_max_us=([0-9.]+) "
@@ -194,7 +201,7 @@ ms = re.search(
     r"ops_rc=(\d+) ops_dc=(\d+) ops_tcp=(\d+) errors=(\d+)", txt
 )
 if ms:
-    row = f"{cname}," + ",".join(ms.groups())
+    row = f"{cname}," + ",".join(ms.groups()) + f",{trial}"
     with open(fcsv, "a") as ff: ff.write(row + "\n")
     print("  FANIN_RESULT", row)
 else:
@@ -203,5 +210,7 @@ else:
 PY
   done
 done
+done
+fi
 
 echo "=== 4-Node Routing & Fan-in Evaluation Completed! Results in ${OUT} ==="

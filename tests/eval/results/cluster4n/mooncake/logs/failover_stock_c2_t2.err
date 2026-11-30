@@ -1,136 +1,29 @@
-I1126 07:40:24.765594 61320 transfer_engine_impl.cpp:149] Transfer Engine parseHostNameWithPort. server_name: 10.10.1.8 port: 15302
-I1126 07:40:24.765678 61320 transfer_engine_impl.cpp:216] Transfer Engine RPC using P2P handshake, listening on 10.10.1.8:15576
-I1126 07:40:24.765801 61320 rdma_transport.cpp:267] [RDMA] Relaxed ordering is supported on this host; IBV_ACCESS_RELAXED_ORDERING will be requested for registered memory regions.
-I1126 07:40:24.765827 61320 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_2 to match workers_per_ctx=2 for worker-owned endpoint polling
-I1126 07:40:24.765832 61320 rdma_context.cpp:265] Using SIEVE endpoint store
-I1126 07:40:24.791783 61320 rdma_context.cpp:1615] Find best gid index: 3 on mlx5_2/1 (network state: with network device)
-I1126 07:40:24.793776 61320 rdma_context.cpp:361] RDMA device: mlx5_2, LID: 0, GID: (GID_Index 3) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:07
-I1126 07:40:24.793789 61320 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_3 to match workers_per_ctx=2 for worker-owned endpoint polling
-I1126 07:40:24.793792 61320 rdma_context.cpp:265] Using SIEVE endpoint store
-I1126 07:40:24.796592 61320 rdma_context.cpp:1615] Find best gid index: 3 on mlx5_3/1 (network state: with network device)
-I1126 07:40:24.797914 61320 rdma_context.cpp:361] RDMA device: mlx5_3, LID: 0, GID: (GID_Index 3) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:08
-I1126 07:40:24.797947 61320 transfer_metadata.cpp:61] NIC path intern pool size=1
-E1126 07:40:30.087476 61323 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7fb210980000, length: 16384, dest_addr: 0x7f5d9c980000, local_nic: mlx5_2, peer_nic: 10.10.1.2:15226@mlx5_2, dest_rkey: 324958, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
-E1126 07:40:30.099148 61323 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7fb2109c0000, length: 16384, dest_addr: 0x7f5d9c9c0000, local_nic: mlx5_2, peer_nic: 10.10.1.2:15226@mlx5_2, dest_rkey: 324958, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
-E1126 07:40:30.099540 61330 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15226: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.8:15576@mlx5_2
-E1126 07:40:30.099552 61330 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[10846,10847], endpoint=EndPoint: local 10.10.1.8:15576@mlx5_2 (unconnected)
-I1126 07:40:30.112707 61330 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
-W1126 07:40:30.112759 61323 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15226@mlx5_2, pausing peer rail and retrying through an alternate peer RNIC
-W1126 07:40:30.112769 61323 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:15226@mlx5_2 error_count=5 pause_ms=30000
-E1126 07:40:31.169488 61331 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15226: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
-E1126 07:40:31.169510 61331 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[10852,10853], endpoint=EndPoint: local 10.10.1.8:15576@mlx5_2 (unconnected)
-I1126 07:40:31.181599 61331 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
-W1126 07:40:31.181694 61323 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15226@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
-W1126 07:40:31.848909 61320 multi_transport.cpp:151] Batch 93934857566784 is still busy; cleanup has been deferred
-E1126 07:40:32.229938 61332 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15226: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
-E1126 07:40:32.229960 61332 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[10858,10859], endpoint=EndPoint: local 10.10.1.8:15576@mlx5_2 (unconnected)
-I1126 07:40:32.241964 61332 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
-W1126 07:40:32.242048 61323 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15226@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
-E1126 07:40:33.281910 61333 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15226: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
-E1126 07:40:33.281925 61333 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[10864,10865], endpoint=EndPoint: local 10.10.1.8:15576@mlx5_2 (unconnected)
-I1126 07:40:33.293862 61333 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
-W1126 07:40:33.293969 61323 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15226@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
-W1126 07:40:33.849080 61320 multi_transport.cpp:151] Batch 93934857543488 is still busy; cleanup has been deferred
-W1126 07:40:33.864221 61338 multi_transport.cpp:239] Deferred cleanup stopped with 2 busy batch(es); leaving them allocated to avoid blocking shutdown while transport callbacks are still pending
-I1126 07:40:33.864341 61320 transfer_metadata.cpp:830] removeSegmentDesc 10.10.1.8:15576 finish
-E1126 07:40:35.362560 61334 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:15226: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
-E1126 07:40:35.362586 61334 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[10870,10871], endpoint=EndPoint: local 10.10.1.8:15576@mlx5_2 (unconnected)
-I1126 07:40:35.374258 61334 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
-W1126 07:40:35.374358 61323 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:15226@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
-E1126 07:40:35.374615 61323 transfer_metadata.cpp:1369] Local segment descriptor not found
-E1126 07:40:35.374629 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c980000, length=16384, retry_cnt=6
-E1126 07:40:35.374636 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9c0000, length=16384, retry_cnt=5
-E1126 07:40:35.374641 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c984000, length=16384, retry_cnt=5
-E1126 07:40:35.374647 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c988000, length=16384, retry_cnt=5
-E1126 07:40:35.374653 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c98c000, length=16384, retry_cnt=5
-E1126 07:40:35.374658 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c990000, length=16384, retry_cnt=5
-E1126 07:40:35.374663 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c994000, length=16384, retry_cnt=5
-E1126 07:40:35.374670 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c998000, length=16384, retry_cnt=5
-E1126 07:40:35.374675 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c99c000, length=16384, retry_cnt=5
-E1126 07:40:35.374680 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9a0000, length=16384, retry_cnt=5
-E1126 07:40:35.374686 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9a4000, length=16384, retry_cnt=5
-E1126 07:40:35.374691 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9a8000, length=16384, retry_cnt=5
-E1126 07:40:35.374696 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9ac000, length=16384, retry_cnt=5
-E1126 07:40:35.374701 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9c4000, length=16384, retry_cnt=5
-E1126 07:40:35.374706 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9b0000, length=16384, retry_cnt=5
-E1126 07:40:35.374711 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9c8000, length=16384, retry_cnt=5
-E1126 07:40:35.374716 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9b4000, length=16384, retry_cnt=5
-E1126 07:40:35.374722 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9cc000, length=16384, retry_cnt=5
-E1126 07:40:35.374727 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9b8000, length=16384, retry_cnt=5
-E1126 07:40:35.374732 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9d0000, length=16384, retry_cnt=5
-E1126 07:40:35.374737 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9bc000, length=16384, retry_cnt=5
-E1126 07:40:35.374742 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9d4000, length=16384, retry_cnt=5
-E1126 07:40:35.374747 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9d8000, length=16384, retry_cnt=5
-E1126 07:40:35.374753 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9dc000, length=16384, retry_cnt=5
-E1126 07:40:35.374758 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9e0000, length=16384, retry_cnt=5
-E1126 07:40:35.374763 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9e4000, length=16384, retry_cnt=5
-E1126 07:40:35.374768 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9e8000, length=16384, retry_cnt=5
-E1126 07:40:35.374774 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9ec000, length=16384, retry_cnt=5
-E1126 07:40:35.374779 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9f0000, length=16384, retry_cnt=5
-E1126 07:40:35.374784 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9f4000, length=16384, retry_cnt=5
-E1126 07:40:35.374789 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9f8000, length=16384, retry_cnt=5
-E1126 07:40:35.374795 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c9fc000, length=16384, retry_cnt=5
-E1126 07:40:35.374800 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c000000, length=16384, retry_cnt=2
-E1126 07:40:35.374806 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c004000, length=16384, retry_cnt=2
-E1126 07:40:35.374811 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c008000, length=16384, retry_cnt=2
-E1126 07:40:35.374816 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c00c000, length=16384, retry_cnt=2
-E1126 07:40:35.374822 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c010000, length=16384, retry_cnt=2
-E1126 07:40:35.374827 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c014000, length=16384, retry_cnt=2
-E1126 07:40:35.374833 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c018000, length=16384, retry_cnt=2
-E1126 07:40:35.374838 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c01c000, length=16384, retry_cnt=2
-E1126 07:40:35.374843 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c020000, length=16384, retry_cnt=2
-E1126 07:40:35.374848 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c024000, length=16384, retry_cnt=2
-E1126 07:40:35.374854 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c028000, length=16384, retry_cnt=2
-E1126 07:40:35.374859 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c02c000, length=16384, retry_cnt=2
-E1126 07:40:35.374864 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c030000, length=16384, retry_cnt=2
-E1126 07:40:35.374869 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c034000, length=16384, retry_cnt=2
-E1126 07:40:35.374874 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c038000, length=16384, retry_cnt=2
-E1126 07:40:35.374881 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c03c000, length=16384, retry_cnt=2
-E1126 07:40:35.374886 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c040000, length=16384, retry_cnt=2
-E1126 07:40:35.374890 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c044000, length=16384, retry_cnt=2
-E1126 07:40:35.374895 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c048000, length=16384, retry_cnt=2
-E1126 07:40:35.374902 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c04c000, length=16384, retry_cnt=2
-E1126 07:40:35.374907 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c050000, length=16384, retry_cnt=2
-E1126 07:40:35.374912 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c054000, length=16384, retry_cnt=2
-E1126 07:40:35.374917 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c058000, length=16384, retry_cnt=2
-E1126 07:40:35.374922 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c05c000, length=16384, retry_cnt=2
-E1126 07:40:35.374926 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c060000, length=16384, retry_cnt=2
-E1126 07:40:35.374933 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c064000, length=16384, retry_cnt=2
-E1126 07:40:35.374938 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c068000, length=16384, retry_cnt=2
-E1126 07:40:35.374943 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c06c000, length=16384, retry_cnt=2
-E1126 07:40:35.374948 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c070000, length=16384, retry_cnt=2
-E1126 07:40:35.374953 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c074000, length=16384, retry_cnt=2
-E1126 07:40:35.374958 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c078000, length=16384, retry_cnt=2
-E1126 07:40:35.374964 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c07c000, length=16384, retry_cnt=2
-E1126 07:40:35.374969 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c080000, length=16384, retry_cnt=2
-E1126 07:40:35.374974 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c084000, length=16384, retry_cnt=2
-E1126 07:40:35.374979 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c088000, length=16384, retry_cnt=2
-E1126 07:40:35.374985 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c08c000, length=16384, retry_cnt=2
-E1126 07:40:35.374991 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c090000, length=16384, retry_cnt=2
-E1126 07:40:35.374997 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c094000, length=16384, retry_cnt=2
-E1126 07:40:35.375003 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c098000, length=16384, retry_cnt=2
-E1126 07:40:35.375010 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c09c000, length=16384, retry_cnt=2
-E1126 07:40:35.375015 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0a0000, length=16384, retry_cnt=2
-E1126 07:40:35.375020 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0a4000, length=16384, retry_cnt=2
-E1126 07:40:35.375026 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0a8000, length=16384, retry_cnt=2
-E1126 07:40:35.375032 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0ac000, length=16384, retry_cnt=2
-E1126 07:40:35.375038 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0b0000, length=16384, retry_cnt=2
-E1126 07:40:35.375044 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0b4000, length=16384, retry_cnt=2
-E1126 07:40:35.375048 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0b8000, length=16384, retry_cnt=2
-E1126 07:40:35.375051 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0bc000, length=16384, retry_cnt=2
-E1126 07:40:35.375054 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0c0000, length=16384, retry_cnt=2
-E1126 07:40:35.375058 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0c4000, length=16384, retry_cnt=2
-E1126 07:40:35.375061 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0c8000, length=16384, retry_cnt=2
-E1126 07:40:35.375064 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0cc000, length=16384, retry_cnt=2
-E1126 07:40:35.375067 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0d0000, length=16384, retry_cnt=2
-E1126 07:40:35.375070 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0d4000, length=16384, retry_cnt=2
-E1126 07:40:35.375074 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0d8000, length=16384, retry_cnt=2
-E1126 07:40:35.375077 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0dc000, length=16384, retry_cnt=2
-E1126 07:40:35.375080 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0e0000, length=16384, retry_cnt=2
-E1126 07:40:35.375083 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0e4000, length=16384, retry_cnt=2
-E1126 07:40:35.375087 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0e8000, length=16384, retry_cnt=2
-E1126 07:40:35.375090 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0ec000, length=16384, retry_cnt=2
-E1126 07:40:35.375093 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0f0000, length=16384, retry_cnt=2
-E1126 07:40:35.375097 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0f4000, length=16384, retry_cnt=2
-E1126 07:40:35.375100 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0f8000, length=16384, retry_cnt=2
-E1126 07:40:35.375103 61323 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f5d9c0fc000, length=16384, retry_cnt=2
+I1130 09:01:04.973997 141442 transfer_engine_impl.cpp:149] Transfer Engine parseHostNameWithPort. server_name: 10.10.1.8 port: 15302
+I1130 09:01:04.974086 141442 transfer_engine_impl.cpp:216] Transfer Engine RPC using P2P handshake, listening on 10.10.1.8:15529
+I1130 09:01:04.974211 141442 rdma_transport.cpp:267] [RDMA] Relaxed ordering is supported on this host; IBV_ACCESS_RELAXED_ORDERING will be requested for registered memory regions.
+I1130 09:01:04.974234 141442 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_2 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1130 09:01:04.974239 141442 rdma_context.cpp:265] Using SIEVE endpoint store
+I1130 09:01:05.000150 141442 rdma_context.cpp:1615] Find best gid index: 3 on mlx5_2/1 (network state: with network device)
+I1130 09:01:05.002143 141442 rdma_context.cpp:361] RDMA device: mlx5_2, LID: 0, GID: (GID_Index 3) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:07
+I1130 09:01:05.002183 141442 rdma_transport.cpp:1603] Increasing RDMA CQ count for mlx5_3 to match workers_per_ctx=2 for worker-owned endpoint polling
+I1130 09:01:05.002189 141442 rdma_context.cpp:265] Using SIEVE endpoint store
+I1130 09:01:05.004951 141442 rdma_context.cpp:1615] Find best gid index: 3 on mlx5_3/1 (network state: with network device)
+I1130 09:01:05.006265 141442 rdma_context.cpp:361] RDMA device: mlx5_3, LID: 0, GID: (GID_Index 3) 00:00:00:00:00:00:00:00:00:00:ff:ff:0a:0a:01:08
+I1130 09:01:05.006299 141442 transfer_metadata.cpp:61] NIC path intern pool size=1
+E1130 09:01:10.293766 141444 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7f7f4f1c0000, length: 16384, dest_addr: 0x7f0c531c0000, local_nic: mlx5_2, peer_nic: 10.10.1.2:16235@mlx5_2, dest_rkey: 59762, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
+W1130 09:01:12.057883 141442 multi_transport.cpp:151] Batch 94070224333376 is still busy; cleanup has been deferred
+E1130 09:01:12.330462 141444 worker_pool.cpp:931] Worker: Process failed for slice (opcode: 1, source_addr: 0x7f7f4f180000, length: 16384, dest_addr: 0x7f0c53180000, local_nic: mlx5_2, peer_nic: 10.10.1.2:16235@mlx5_2, dest_rkey: 59762, retry_cnt: 0, max_retry_cnt: 9): transport retry counter exceeded
+E1130 09:01:12.330892 141453 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:16235: Local RDMA endpoint unavailable for mlx5_2 <- 10.10.1.8:15529@mlx5_2
+E1130 09:01:12.330901 141453 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[19299,19300], endpoint=EndPoint: local 10.10.1.8:15529@mlx5_2 (unconnected)
+I1130 09:01:12.342995 141453 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1130 09:01:12.343045 141444 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:16235@mlx5_2, pausing peer rail and retrying through an alternate peer RNIC
+W1130 09:01:12.343052 141444 worker_pool.cpp:1744] Rail paused: peer=10.10.1.2:16235@mlx5_2 error_count=5 pause_ms=30000
+W1130 09:01:14.058060 141442 multi_transport.cpp:151] Batch 94070224310080 is still busy; cleanup has been deferred
+W1130 09:01:14.070976 141462 multi_transport.cpp:239] Deferred cleanup stopped with 2 busy batch(es); leaving them allocated to avoid blocking shutdown while transport callbacks are still pending
+I1130 09:01:14.071074 141442 transfer_metadata.cpp:830] removeSegmentDesc 10.10.1.8:15529 finish
+E1130 09:01:15.423357 141452 transfer_metadata.cpp:2101] Handshake rejected by 10.10.1.2:16235: Failed to modify QP to RTR, check mtu, gid, peer lid, peer qp num: Connection timed out
+E1130 09:01:15.423388 141452 rdma_endpoint.cpp:835] Active handshake RPC failed; resetting endpoint. rc=-200, local_desc.qp_num=[19305,19306], endpoint=EndPoint: local 10.10.1.8:15529@mlx5_2 (unconnected)
+I1130 09:01:15.436165 141452 rdma_endpoint.cpp:1246] Successfully reset pre-connected endpoint (triggered by: handshake RPC failure).
+W1130 09:01:15.436221 141445 worker_pool.cpp:704] Worker: Cannot make connection for endpoint: 10.10.1.2:16235@mlx5_3, no alternate peer RNIC is available; retrying without pausing peer rail
+E1130 09:01:15.436470 141445 transfer_metadata.cpp:1369] Local segment descriptor not found
+E1130 09:01:15.436475 141445 worker_pool.cpp:1083] Worker: Cannot redispatch slice for target 1, peer segment unavailable or no target RNIC, dest_addr=0x7f0c531c0000, length=16384, retry_cnt=3

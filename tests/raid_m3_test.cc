@@ -875,6 +875,89 @@ void TestConcurrentMultiQueueCasFaaContentionAndFailover() {
     std::cout << "[PASS] TestConcurrentMultiQueueCasFaaContentionAndFailover" << std::endl;
 }
 
+void TestCrossRailDcBridgeOnDemandAndBatchedFence() {
+    if (!HasActiveMlx5Roce()) {
+        std::cout << "[PASS] TestCrossRailDcBridgeOnDemandAndBatchedFence "
+                     "(skipped: mlx5_2 not ACTIVE)"
+                  << std::endl;
+        return;
+    }
+
+    // Node 1 advertises rail_id=0 on mlx5_2; Node 2 advertises rail_id=1 on mlx5_2.
+    // Under PreferSameRailPolicy + kAutoByThreshold (threshold=4, 8 queues), SyncPeerPaths
+    // skips eager cross-rail AH creation in steady state, and EnsurePeerDcPath dynamically
+    // resolves the cross-rail (rail 0 -> rail 1) ibv_ah on failover while fencing prior RC
+    // epochs before bridging onto RDMA_DC!
+    core::NodeConfig c1{}, c2{};
+    c1.node_id = 901;
+    c2.node_id = 902;
+    c1.routing = core::PreferSameRailPolicy(core::RebalanceMode::kSticky);
+    c2.routing = core::PreferSameRailPolicy(core::RebalanceMode::kSticky);
+    c1.dc_bridge.mode = core::DcBridgeMode::kAutoByThreshold;
+    c1.dc_bridge.qp_threshold = 4;
+    c1.dc_bridge.enable_bg_rc_rebuild = false;
+    c2.dc_bridge.mode = core::DcBridgeMode::kAutoByThreshold;
+    c2.dc_bridge.qp_threshold = 4;
+    c2.dc_bridge.enable_bg_rc_rebuild = false;
+    c1.health.enable_auto_upgrade = false;
+    c2.health.enable_auto_upgrade = false;
+
+    c1.nics.push_back({0, /*rail_id=*/0, "mlx5_2", "ens1f0", "10.10.1.1", 0, 1, true});
+    c1.nics.push_back({1, /*rail_id=*/0, "mlx5_2", "ens1f0", "10.10.1.1", 0, 1, true});
+    c2.nics.push_back({0, /*rail_id=*/0, "mlx5_2", "ens1f0", "10.10.1.1", 0, 1, true});
+    c2.nics.push_back({1, /*rail_id=*/1, "mlx5_2", "ens1f0", "10.10.1.1", 0, 1, true});
+    c1.tcp_binds.push_back({0xFFFFu, "", "127.0.0.1", 0});
+    c2.tcp_binds.push_back({0xFFFFu, "", "127.0.0.1", 0});
+
+    std::unique_ptr<core::Node> n1, n2;
+    CHECK_OK(core::Node::Create(c1, &n1), "Create n1 cross-rail DC");
+    CHECK_OK(core::Node::Create(c2, &n2), "Create n2 cross-rail DC");
+    if (!n1->DcBridgeActive() || !n2->DcBridgeActive()) {
+        std::cout << "[PASS] TestCrossRailDcBridgeOnDemandAndBatchedFence "
+                     "(skipped: DC not supported on HCA)"
+                  << std::endl;
+        return;
+    }
+
+    alignas(64) uint64_t mem1[64]{};
+    alignas(64) uint64_t mem2[64]{};
+    MemRegion mr1{}, mr2{};
+    CHECK_OK(n1->RegisterMemory(mem1, sizeof(mem1), &mr1, 1), "Reg n1 cross-rail DC");
+    CHECK_OK(n2->RegisterMemory(mem2, sizeof(mem2), &mr2, 1), "Reg n2 cross-rail DC");
+    CHECK_OK(n2->Start(), "Start n2 cross-rail DC");
+    CHECK_OK(n1->Start(), "Start n1 cross-rail DC");
+
+    core::NodeId pid = 0;
+    CHECK_OK(n1->ConnectPeer("127.0.0.1", n2->ControlBoundPorts().back(), &pid),
+             "ConnectPeer cross-rail DC");
+
+    std::vector<std::shared_ptr<core::LogicalQueue>> qs;
+    CHECK_OK(n1->OpenQueueBatch(pid, 8, &qs, 9000), "OpenQueueBatch 8 cross-rail queues");
+    for (size_t i = 0; i < qs.size(); ++i) {
+        CHECK_TRUE(qs[i]->CurrentTier() == core::TransportTier::kRdmaRc,
+                   "Initial queue on RDMA_RC");
+        CHECK_OK(qs[i]->SetTransportPolicy(TransportPolicy::kForceRdma),
+                 "SetTransportPolicy(kForceRdma)");
+    }
+
+    // Trigger RC error -> SwitchSingleQueue must resolve on-demand cross-rail DC AH (rail 0 -> 1)
+    // and fence responder RC epoch BEFORE activating RDMA_DC!
+    for (size_t i = 0; i < qs.size(); ++i) {
+        qs[i]->InjectRcErrorForTest();
+        uint64_t old_v = 0;
+        CHECK_OK(qs[i]->CompareAndSwap(&old_v, i * 8, 0, 100 + i, 1),
+                 "Cross-rail RC->DC failover CAS");
+        CHECK_TRUE(old_v == 0 && mem2[i] == 100 + i, "Cross-rail CAS exactly-once");
+        CHECK_TRUE(qs[i]->CurrentTier() == core::TransportTier::kRdmaDc,
+                   "Queue bridged onto cross-rail RDMA_DC instead of failing under kForceRdma");
+    }
+
+    qs.clear();
+    n1->Stop();
+    n2->Stop();
+    std::cout << "[PASS] TestCrossRailDcBridgeOnDemandAndBatchedFence" << std::endl;
+}
+
 // ==================== Hardware Test 1: Unified SDK Full Lifecycle ====================
 
 struct SdkArena {
@@ -1534,6 +1617,7 @@ int main(int argc, char** argv) {
         TestOneSidedFaaBothModesRcAndDc();
         TestOneSidedFaaAllFaultWindowsRcDcAndTcp();
         TestConcurrentMultiQueueCasFaaContentionAndFailover();
+        TestCrossRailDcBridgeOnDemandAndBatchedFence();
         std::cout << "ALL M3 UNIT TESTS PASSED!" << std::endl;
         return 0;
     }

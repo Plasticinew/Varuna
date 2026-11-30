@@ -156,15 +156,24 @@ int RaidTransport::install(std::string& local_server_name,
     raid::core::EnableMlx5DcBridgePlugin();
 
     raid::core::NodeConfig cfg{};
+    // Disaggregated Prefill->Decode KV-cache streaming opens 4 worker QPs + 1 notify QP per
+    // peer (5 <= 16) and requires sub-10ms stall continuity across link cuts, so RaidTransport
+    // enables DcBridgeMode::kAlways by default (overridable via RAID_DC_MODE=auto|off|always).
     cfg.dc_bridge.mode = raid::core::DcBridgeMode::kAlways;
+    cfg.dc_bridge.qp_threshold = 16;
     cfg.dc_bridge.dci_pool_size = 8;
     cfg.nic_poll_ms = 5;
     cfg.health.probe_interval_ms = 25;
     cfg.enable_tcp_fallback = true;
 
-    const char* dc_env = std::getenv("RAID_DC_MODE");
-    if (dc_env && std::strcmp(dc_env, "off") == 0) {
-        cfg.dc_bridge.mode = raid::core::DcBridgeMode::kDisabled;
+    if (const char* dc_env = std::getenv("RAID_DC_MODE")) {
+        if (std::strcmp(dc_env, "off") == 0 || std::strcmp(dc_env, "disabled") == 0) {
+            cfg.dc_bridge.mode = raid::core::DcBridgeMode::kDisabled;
+        } else if (std::strcmp(dc_env, "always") == 0) {
+            cfg.dc_bridge.mode = raid::core::DcBridgeMode::kAlways;
+        } else if (std::strcmp(dc_env, "auto") == 0) {
+            cfg.dc_bridge.mode = raid::core::DcBridgeMode::kAutoByThreshold;
+        }
     }
 
     auto hca_list = local_topology_->getHcaList();

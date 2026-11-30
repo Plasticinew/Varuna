@@ -210,42 +210,81 @@ def plot_cluster4n_routing_fanin():
     ax1.legend(loc="lower left", frameon=True, framealpha=0.92)
 
     # (b) 4-Node 3-to-1 Bilateral Broadcast Fan-in (96 QPs -> node-0)
+    has_to14 = any(r["case_name"] == "unilateral_to14" for r in fan_sum)
     cases = [
-        ("unilateral_to17", "Unilateral RC\nTimeout (to=17)", C_RED),
-        ("bilateral_rc", "Bilateral Push\n+ Pure RC", C_ORANGE),
-        ("bilateral_auto", "Bilateral Push +\nAuto DcBridge", C_GREEN),
+        ("unilateral_to17", "Unilateral\n(to=17)", C_RED),
     ]
+    if has_to14:
+        cases.append(("unilateral_to14", "Unilateral\n(to=14)", C_GOLD))
+    cases.extend([
+        ("bilateral_rc", "Bilateral +\nPure RC", C_ORANGE),
+        ("bilateral_auto", "Bilateral +\nAuto DcBridge", C_GREEN),
+    ])
     x = np.arange(len(cases))
-    w = 0.24
+    w = 0.23
     offsets = [-w, 0.0, w]
+    peer_colors = [C_BLUE, C_PURPLE, C_GREEN]
     for ci, cid in enumerate(["1", "2", "3"]):
-        vals = []
+        meds, mins, maxs = [], [], []
         for ck, _, _ in cases:
-            hit = [float(r["op_max_us"]) / 1000.0 for r in fan_sum if r["case_name"] == ck and r["client_id"] == cid]
-            vals.append(hit[0] if hit else 0.0)
-        bars = ax2.bar(x + offsets[ci], vals, width=w * 0.9, label=f"Client node-{cid} (32 QPs)",
-                       edgecolor="#222222", linewidth=0.7, alpha=0.88)
-        for b, v in zip(bars, vals):
+            samples = [float(r["op_max_us"]) / 1000.0 for r in fan_sum if r["case_name"] == ck and r["client_id"] == cid]
+            if samples:
+                med = statistics.median(samples)
+                meds.append(med)
+                mins.append(max(0.0, med - min(samples)))
+                maxs.append(max(0.0, max(samples) - med))
+            else:
+                meds.append(0.0); mins.append(0.0); maxs.append(0.0)
+        bars = ax2.bar(
+            x + offsets[ci], meds, width=w * 0.9,
+            yerr=[mins, maxs], capsize=2.2,
+            error_kw=dict(lw=0.8, ecolor="#222222"),
+            color=peer_colors[ci],
+            label=f"Client node-{cid} (32 QPs)",
+            edgecolor="#222222", linewidth=0.7, alpha=0.88,
+        )
+        for b, v, up in zip(bars, meds, maxs):
+            top = v + up
             lbl = f"{v:.1f}" if v < 10 else f"{v:.0f}"
-            ax2.text(b.get_x() + b.get_width() / 2.0, v * 1.15, lbl,
-                     ha="center", va="bottom", fontsize=7.3, fontweight="bold")
+            ax2.text(b.get_x() + b.get_width() / 2.0, top * 1.15, lbl,
+                     ha="center", va="bottom", fontsize=6.9, fontweight="bold")
 
-    uni_worst = max(float(r["op_max_us"]) / 1000.0 for r in fan_sum if r["case_name"] == "unilateral_to17")
-    auto_worst = max(float(r["op_max_us"]) / 1000.0 for r in fan_sum if r["case_name"] == "bilateral_auto")
-    auto_ops = sum(int(r["ops_rc"]) + int(r["ops_dc"]) + int(r["ops_tcp"]) for r in fan_sum if r["case_name"] == "bilateral_auto")
+    uni17_med_worst = max(
+        statistics.median([float(r["op_max_us"]) / 1000.0 for r in fan_sum if r["case_name"] == "unilateral_to17" and r["client_id"] == cid])
+        for cid in ["1", "2", "3"]
+    )
+    uni14_med_worst = (
+        max(
+            statistics.median([float(r["op_max_us"]) / 1000.0 for r in fan_sum if r["case_name"] == "unilateral_to14" and r["client_id"] == cid])
+            for cid in ["1", "2", "3"]
+        )
+        if has_to14 else uni17_med_worst
+    )
+    auto_med_worst = max(
+        statistics.median([float(r["op_max_us"]) / 1000.0 for r in fan_sum if r["case_name"] == "bilateral_auto" and r["client_id"] == cid])
+        for cid in ["1", "2", "3"]
+    )
     auto_errs = sum(int(r["errors"]) for r in fan_sum if r["case_name"] == "bilateral_auto")
-    ratio = uni_worst / max(auto_worst, 1e-6)
-    ax2.annotate(f"{ratio:.0f}× lower worst-peer stall\n({uni_worst:,.0f} → {auto_worst:.1f} ms, {auto_errs} errors\nacross {auto_ops / 1e6:.1f}M ops)",
-                 xy=(2.0, auto_worst * 1.1), xytext=(0.68, 420),
+    r17 = uni17_med_worst / max(auto_med_worst, 1e-6)
+    r14 = uni14_med_worst / max(auto_med_worst, 1e-6)
+    note_txt = (
+        f"{r17:.0f}× vs. to=17 ({r14:.0f}× vs. to=14)\n"
+        f"({uni14_med_worst:,.0f} → {auto_med_worst:.1f} ms p50-max,\n"
+        f"{auto_errs} errors across n=5 trials)"
+        if has_to14 else
+        f"{r17:.0f}× lower worst-peer stall\n({uni17_med_worst:,.0f} → {auto_med_worst:.1f} ms, {auto_errs} errors)"
+    )
+    ax2.annotate(note_txt,
+                 xy=(len(cases) - 1, auto_med_worst * 1.15), xytext=(len(cases) - 2.45, 580),
                  arrowprops=dict(arrowstyle="->", color="#222222", lw=1.1),
-                 fontsize=8.0, fontweight="bold",
+                 fontsize=7.8, fontweight="bold",
                  bbox=dict(boxstyle="round,pad=0.25", fc="#EAF7F1", ec=C_GREEN))
     ax2.set_yscale("log")
-    ax2.set_ylim(1.0, 5000.0)
+    ax2.set_ylim(1.0, 22000.0)
     ax2.set_xticks(x)
     ax2.set_xticklabels([c[1] for c in cases])
     ax2.set_ylabel("Max End-to-End Op Stall per Peer (ms, log)")
-    ax2.set_title("(b) 4-Node 3-to-1 Broadcast Fan-in (96 QPs → Server)", fontweight="bold")
+    ax2.set_title("(b) 4-Node 3-to-1 Broadcast Fan-in (96 QPs → Server, n=5)", fontweight="bold")
     ax2.grid(True, axis="y", which="both", ls="--", alpha=0.3)
     ax2.legend(loc="lower left", frameon=True, framealpha=0.92, ncol=1)
 
@@ -261,35 +300,62 @@ def plot_cluster4n_motor_mooncake():
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 3.6))
 
-    # (a) 4-Node 3-Replica Motor TPC-C Throughput Scaling (Native vs R-AID)
+    # (a) 4-Node 3-Replica Motor TPC-C Throughput Scaling (Native vs R-AID IMM vs R-AID 0-CPU OneSided)
     threads = [2, 4, 8, 16]
     x = np.arange(len(threads))
-    w = 0.34
-    nat_med, raid_med = [], []
-    for th in threads:
-        nat_med.append(statistics.median([float(r["committed_ktps"]) for r in m_steady
-                                          if r["system"] == "native" and int(r["threads"]) == th]))
-        raid_med.append(statistics.median([float(r["committed_ktps"]) for r in m_steady
-                                           if r["system"] == "varuna" and int(r["threads"]) == th]))
+    has_onesided = any(r["system"] == "varuna_onesided" for r in m_steady)
 
-    b1 = ax1.bar(x - w / 2, nat_med, width=w, color=C_GRAY, edgecolor="#222222", lw=0.8, label="Native Motor (3 MNs, 3× Rep)")
-    b2 = ax1.bar(x + w / 2, raid_med, width=w, color=C_BLUE, edgecolor="#222222", lw=0.8, label="R-AID Motor (3 MNs, 3× Rep)")
-    for i in range(len(threads)):
-        pct = 100.0 * raid_med[i] / nat_med[i]
-        ax1.text(x[i] + w / 2, raid_med[i] + 0.6, f"{pct:.1f}%", ha="center", va="bottom",
-                 fontsize=8.0, fontweight="bold", color=C_BLUE)
+    def stats_for(sys_key):
+        meds, lo, hi = [], [], []
+        for th in threads:
+            vals = [float(r["committed_ktps"]) for r in m_steady if r["system"] == sys_key and int(r["threads"]) == th]
+            m = statistics.median(vals)
+            meds.append(m)
+            lo.append(max(0.0, m - min(vals)))
+            hi.append(max(0.0, max(vals) - m))
+        return meds, [lo, hi]
 
-    ax1.annotate("Failover (MN1 & CN cuts):\nR-AID 6/6 TPCC_CHECK pass\nNative 0/2 hang | Blind 1/3",
-                 xy=(3, 31.0), xytext=(0.05, 22.5),
-                 fontsize=7.9, bbox=dict(boxstyle="round,pad=0.3", fc="#EEF5FB", ec=C_BLUE))
+    nat_med, nat_err = stats_for("native")
+    raid_med, raid_err = stats_for("varuna")
+
+    if has_onesided:
+        one_med, one_err = stats_for("varuna_onesided")
+        w = 0.26
+        ax1.bar(x - w, nat_med, width=w, yerr=nat_err, capsize=2.3, error_kw=dict(lw=0.8),
+                color=C_GRAY, edgecolor="#222222", lw=0.8, label="Native Motor (0 MN CPU)")
+        ax1.bar(x, raid_med, width=w, yerr=raid_err, capsize=2.3, error_kw=dict(lw=0.8),
+                color=C_BLUE, edgecolor="#222222", lw=0.8, label="R-AID WRITE_WITH_IMM")
+        ax1.bar(x + w, one_med, width=w, yerr=one_err, capsize=2.3, error_kw=dict(lw=0.8),
+                color=C_GREEN, edgecolor="#222222", lw=0.8, label="R-AID OneSided (0 MN CPU)")
+        for i in range(len(threads)):
+            p_imm = 100.0 * raid_med[i] / nat_med[i]
+            p_one = 100.0 * one_med[i] / nat_med[i]
+            ax1.text(x[i], raid_med[i] + raid_err[1][i] + 0.55, f"{p_imm:.1f}%",
+                     ha="center", va="bottom", fontsize=7.2, fontweight="bold", color=C_BLUE)
+            ax1.text(x[i] + w, one_med[i] + one_err[1][i] + 0.55, f"{p_one:.1f}%",
+                     ha="center", va="bottom", fontsize=7.2, fontweight="bold", color=C_GREEN)
+        ax1.annotate("Live NIC cuts (MN1 & CN, n=5):\nIMM 10/10 & 0-CPU 10/10 (0 incorrect)\nNative 0/3 hang | Blind: dup corrupt",
+                     xy=(3 + w, one_med[3]), xytext=(0.02, 20.5),
+                     fontsize=7.6, bbox=dict(boxstyle="round,pad=0.28", fc="#EAF7F1", ec=C_GREEN))
+    else:
+        w = 0.34
+        ax1.bar(x - w / 2, nat_med, width=w, color=C_GRAY, edgecolor="#222222", lw=0.8, label="Native Motor (3 MNs, 3× Rep)")
+        ax1.bar(x + w / 2, raid_med, width=w, color=C_BLUE, edgecolor="#222222", lw=0.8, label="R-AID Motor (3 MNs, 3× Rep)")
+        for i in range(len(threads)):
+            pct = 100.0 * raid_med[i] / nat_med[i]
+            ax1.text(x[i] + w / 2, raid_med[i] + 0.6, f"{pct:.1f}%", ha="center", va="bottom",
+                     fontsize=8.0, fontweight="bold", color=C_BLUE)
+        ax1.annotate("Failover (MN1 & CN cuts):\nR-AID 6/6 TPCC_CHECK pass\nNative 0/2 hang | Blind 1/3",
+                     xy=(3, 31.0), xytext=(0.05, 22.5),
+                     fontsize=7.9, bbox=dict(boxstyle="round,pad=0.3", fc="#EEF5FB", ec=C_BLUE))
     ax1.set_xticks(x)
     ax1.set_xticklabels([f"{t}T" for t in threads])
-    ax1.set_ylim(0, 38.0)
+    ax1.set_ylim(0, 39.5)
     ax1.set_xlabel("Compute Node Threads (2 Coroutines/Thread)")
     ax1.set_ylabel("Committed TPC-C Throughput (ktps)")
-    ax1.set_title("(a) 4-Node 3-Replica Motor TPC-C (1 CN + 3 MNs)", fontweight="bold")
+    ax1.set_title("(a) 4-Node 3-Replica Motor TPC-C (1 CN + 3 MNs, n=5)", fontweight="bold")
     ax1.grid(True, axis="y", ls="--", alpha=0.3)
-    ax1.legend(loc="upper left", frameon=True, framealpha=0.92)
+    ax1.legend(loc="upper left", frameon=True, framealpha=0.92, fontsize=7.7)
 
     # (b) 4-Node Mooncake 3-Prefill -> 1-Decode Aggregate KV-Transfer Timeline (Trial 1)
     for mode, label, color, ls in [

@@ -494,7 +494,8 @@ public:
 
     void SyncPeerPaths(NodeId peer_id,
                        const std::vector<NicDesc>& local_nics,
-                       const std::vector<NicDesc>& remote_nics) override {
+                       const std::vector<NicDesc>& remote_nics,
+                       const PathAllowFn& allow_path) override {
         std::lock_guard<std::mutex> lock(mu_);
         auto& mat = peer_targets_[peer_id];
         if (mat.size() < local_nics.size()) {
@@ -513,11 +514,23 @@ public:
 
             for (size_t j = 0; j < remote_nics.size(); ++j) {
                 const auto& rdesc = remote_nics[j];
-                // Only pre-create AHs for same-rail pairs (`rail_id` match) so isolated dual-rail
-                // RoCEv2 topologies never block in kernel ARP timeouts for cross-rail IPs!
+                const bool allowed = !allow_path || allow_path(ldesc, rdesc);
                 if (ldesc.state != NicState::kUp || rdesc.state != NicState::kUp ||
-                    rdesc.dct_num == 0 || ldesc.rail_id != rdesc.rail_id) {
+                    rdesc.dct_num == 0 || !allowed) {
                     mat[i][j].reset();
+                    continue;
+                }
+                // Eagerly pre-create same-rail AHs (zero ARP stall risk on isolated multi-rail
+                // switches); preserve already-resolved cross-rail AHs when epochs match, while
+                // deferring cold cross-rail AH creation to `EnsureUsablePath` on asymmetric faults.
+                if (ldesc.rail_id != rdesc.rail_id) {
+                    const auto& existing = mat[i][j];
+                    if (!(existing && existing->ah != nullptr &&
+                          existing->dct_num == rdesc.dct_num &&
+                          existing->local_epoch == ldesc.epoch &&
+                          existing->remote_epoch == rdesc.epoch)) {
+                        mat[i][j].reset();
+                    }
                     continue;
                 }
 
@@ -554,6 +567,60 @@ public:
                 mat[i][j] = std::move(handle);
             }
         }
+    }
+
+    bool EnsureUsablePath(NodeId peer_id,
+                          PathId path,
+                          const NicDesc& ldesc,
+                          const NicDesc& rdesc) override {
+        if (!path.valid() || ldesc.state != NicState::kUp || rdesc.state != NicState::kUp ||
+            rdesc.dct_num == 0) {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(mu_);
+        const size_t li = static_cast<size_t>(path.local_nic);
+        const size_t rj = static_cast<size_t>(path.remote_nic);
+        if (li >= local_nics_.size() || !local_nics_[li]) {
+            return false;
+        }
+        auto& mat = peer_targets_[peer_id];
+        if (mat.size() <= li) {
+            mat.resize(li + 1);
+        }
+        if (mat[li].size() <= rj) {
+            mat[li].resize(rj + 1);
+        }
+        const auto& cur = mat[li][rj];
+        if (cur && cur->ah != nullptr && cur->dct_num == rdesc.dct_num &&
+            cur->local_epoch == ldesc.epoch && cur->remote_epoch == rdesc.epoch) {
+            return true;
+        }
+
+        ibv_ah_attr ah_attr{};
+        ah_attr.is_global = 1;
+        ah_attr.dlid = rdesc.lid;
+        ah_attr.sl = 0;
+        ah_attr.src_path_bits = 0;
+        ah_attr.port_num = ldesc.port_num;
+        ah_attr.grh.hop_limit = 64;
+        ah_attr.grh.sgid_index = ldesc.gid_index;
+        ah_attr.grh.flow_label = 0;
+        ah_attr.grh.traffic_class = 0;
+        std::memcpy(ah_attr.grh.dgid.raw, rdesc.gid.data(), 16);
+
+        ibv_ah* new_ah = ibv_create_ah(local_nics_[li]->pd, &ah_attr);
+        if (new_ah == nullptr) {
+            mat[li][rj].reset();
+            return false;
+        }
+        auto handle = std::make_shared<DcTargetHandle>();
+        handle->ah = new_ah;
+        handle->dct_num = rdesc.dct_num;
+        handle->lid = rdesc.lid;
+        handle->local_epoch = ldesc.epoch;
+        handle->remote_epoch = rdesc.epoch;
+        mat[li][rj] = std::move(handle);
+        return true;
     }
 
     bool HasUsablePath(NodeId peer_id, PathId path) const override {

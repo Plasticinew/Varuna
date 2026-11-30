@@ -58,13 +58,27 @@ public:
 
     // Synchronize the 2D `ibv_ah*` + `(dct_num, lid)` matrix for `peer_id` whenever
     // local or remote NicDesc state/epoch updates.
+    using PathAllowFn = std::function<bool(const NicDesc& local, const NicDesc& remote)>;
     virtual void SyncPeerPaths(NodeId peer_id,
                                const std::vector<NicDesc>& local_nics,
-                               const std::vector<NicDesc>& remote_nics) = 0;
+                               const std::vector<NicDesc>& remote_nics,
+                               const PathAllowFn& allow_path = nullptr) = 0;
 
     // Fast predicate: true iff `path = (local_nic, remote_nic)` currently has a valid
     // pre-built AH and non-zero remote `dct_num`.
     virtual bool HasUsablePath(NodeId peer_id, PathId path) const = 0;
+
+    // Ensure `path = (local_nic, remote_nic)` has a valid `ibv_ah` when selected by
+    // `RoutingPolicy` (e.g., on-demand cross-rail fallback under asymmetric dual-NIC failures,
+    // without stalling steady-state setup in cross-rail ARP timeouts on isolated rail switches).
+    virtual bool EnsureUsablePath(NodeId peer_id,
+                                  PathId path,
+                                  const NicDesc& local_nic,
+                                  const NicDesc& remote_nic) {
+        (void)local_nic;
+        (void)remote_nic;
+        return HasUsablePath(peer_id, path);
+    }
 
     // One-sided RDMA READ over a pooled DCI targeting `(peer_id, path)`.
     virtual Status Read(NodeId peer_id,

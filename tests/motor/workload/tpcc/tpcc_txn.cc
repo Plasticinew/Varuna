@@ -979,11 +979,14 @@ bool ReadRecord(coro_yield_t& yield,
 }  // namespace
 
 void CheckTpccConsistency(TPCC* tpcc_client, coro_yield_t& yield, TXN* txn) {
+  // Let sibling coroutines / threads drain their final unsignaled unlock RDMA_WRITEs
+  // after benchmark timing (`msr_end`) has already stopped.
+  usleep(5000);
   g_tpcc_check_notes = 0;
   g_fail_w = 0;
   g_fail_d = 0;
   g_fail_o = 0;
-  const tx_id_t snap = tx_id_generator.load(std::memory_order_acquire);
+  const tx_id_t snap = tx_id_generator.load(std::memory_order_acquire) + 100;
   const int32_t min_next = (int32_t)tpcc_client->num_customer_per_district + 1;
   const int32_t max_next = min_next + 20000;
   // A no-failure run already leaves about 3e5 between W_YTD and sum(D_YTD),

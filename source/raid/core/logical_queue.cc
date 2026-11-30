@@ -36,6 +36,19 @@ bool SlowTwoPhaseCasForced() {
     return cached != 0;
 }
 
+// 1-RTT Read-Verify CAS is safe iff:
+//   1) per-queue cas_fast_path is enabled and RAID_SLOW_PATH is not forced;
+//   2) compare_val != swap_val (otherwise pre- and post-fault memory states coincide);
+//   3) swap_val != 0 (unlock/reset CAS(holder -> 0) can suffer ABA re-acquire/release before
+//      recovery reads the target word, e.g., Motor worker.cc:828);
+//   4) neither compare_val nor swap_val lies in the reserved 64-bit CasUid tag namespace.
+inline bool RequiresTwoPhaseCas(bool cas_fast_path_enabled,
+                                uint64_t compare_val,
+                                uint64_t swap_val) noexcept {
+    return !cas_fast_path_enabled || SlowTwoPhaseCasForced() || compare_val == swap_val ||
+           swap_val == 0ULL || IsCasUid(compare_val) || IsCasUid(swap_val);
+}
+
 bool CasFaaForced() {
     static int cached = -1;
     if (cached < 0) {
@@ -279,6 +292,7 @@ LogicalQueue::LogicalQueue(Node* node, std::shared_ptr<PeerSession> peer, QueueI
     : node_(node),
       peer_(std::move(peer)),
       queue_id_(queue_id),
+      uid_qslot_(node != nullptr ? node->AcquireQueueUidSlot() : 0),
       inbound_log_(kDefaultLogSlots) {
     blind_retransmit_.store(node_->config_.health.blind_retransmit ||
                             EnvFlagEnabled("RAID_FULL_RETRANSMIT"));
@@ -330,6 +344,7 @@ void LogicalQueue::Shutdown() {
 
     if (node_ != nullptr) {
         node_->DetachQueueFromImmRoutes(this);
+        node_->ReleaseQueueUidSlot(uid_qslot_);
     }
 
     if (chain_state_) {
@@ -481,17 +496,31 @@ Status LogicalQueue::SetTransportPolicy(TransportPolicy policy) {
 }
 
 void LogicalQueue::FenceCurrentRcImmediately() {
+    (void)FenceCurrentRcAndCheckInflight();
+}
+
+bool LogicalQueue::FenceCurrentRcAndCheckInflight() {
     std::shared_ptr<RcRouteInstance> cur;
     {
         std::lock_guard<std::mutex> lock(route_mu_);
         cur = active_rc_;
     }
+    bool had_inflight = false;
     if (cur) {
+        // Dekker invariant with `PostSendChain` / `ExecuteRdmaOnce`: store `fenced = true`
+        // BEFORE loading `sq_inflight` so no worker can post on `cur` while returning false.
         cur->SoftOrHardFence();
+        if (cur->hw_fenced.load(std::memory_order_acquire) ||
+            cur->sq_inflight.load(std::memory_order_seq_cst) > 0) {
+            had_inflight = true;
+        }
     }
+    return had_inflight;
 }
 
-void LogicalQueue::HardFenceEpochForRemote(uint64_t max_epoch) {
+void LogicalQueue::HardFenceNoDrainForRemote(uint64_t max_epoch,
+                                             int16_t* prev_nic_out,
+                                             int16_t* cur_nic_out) {
     std::shared_ptr<RcRouteInstance> cur;
     std::shared_ptr<RcRouteInstance> prev;
     {
@@ -507,27 +536,53 @@ void LogicalQueue::HardFenceEpochForRemote(uint64_t max_epoch) {
     int16_t prev_nic = -1;
     int16_t cur_nic = -1;
     if (prev) {
-        prev->fenced.store(true, std::memory_order_seq_cst);
-        prev->MarkPeerRtrReady();
-        prev->EnsureHwFenced();
         prev_nic = prev->path.local_nic;
+        if (node_ != nullptr && !node_->IsLocalNicUp(prev_nic)) {
+            prev->SoftOrHardFence();
+        } else {
+            prev->fenced.store(true, std::memory_order_seq_cst);
+            prev->MarkPeerRtrReady();
+            prev->EnsureHwFenced();
+        }
     }
     if (cur) {
-        cur->fenced.store(true, std::memory_order_seq_cst);
-        cur->MarkPeerRtrReady();
-        cur->EnsureHwFenced();
         cur_nic = cur->path.local_nic;
+        if (node_ != nullptr && !node_->IsLocalNicUp(cur_nic)) {
+            cur->SoftOrHardFence();
+        } else {
+            cur->fenced.store(true, std::memory_order_seq_cst);
+            cur->MarkPeerRtrReady();
+            cur->EnsureHwFenced();
+        }
     }
+    if (prev_nic_out != nullptr) *prev_nic_out = prev_nic;
+    if (cur_nic_out != nullptr) *cur_nic_out = cur_nic;
+}
+
+void LogicalQueue::HardFenceEpochForRemote(uint64_t max_epoch) {
+    int16_t prev_nic = -1;
+    int16_t cur_nic = -1;
+    HardFenceNoDrainForRemote(max_epoch, &prev_nic, &cur_nic);
     if (node_ != nullptr) {
         if (prev_nic >= 0) {
-            while (node_->DrainImmCqOnce(static_cast<size_t>(prev_nic)) > 0) {
-            }
+            node_->DrainImmCqBounded(static_cast<size_t>(prev_nic));
         }
         if (cur_nic >= 0 && cur_nic != prev_nic) {
-            while (node_->DrainImmCqOnce(static_cast<size_t>(cur_nic)) > 0) {
-            }
+            node_->DrainImmCqBounded(static_cast<size_t>(cur_nic));
         }
     }
+}
+
+void LogicalQueue::MarkRemoteEpochFenced(uint64_t epoch) {
+    uint64_t cur = remote_fenced_epoch_.load(std::memory_order_relaxed);
+    while (cur < epoch &&
+           !remote_fenced_epoch_.compare_exchange_weak(
+               cur, epoch, std::memory_order_release, std::memory_order_relaxed)) {
+    }
+}
+
+bool LogicalQueue::IsRemoteEpochFenced(uint64_t epoch) const {
+    return epoch == 0 || remote_fenced_epoch_.load(std::memory_order_acquire) >= epoch;
 }
 
 void LogicalQueue::SetRemoteLogInfo(uint64_t addr, std::vector<uint32_t> rkeys) {
@@ -1748,7 +1803,7 @@ Status LogicalQueue::Execute(const OpDesc& op,
             return Status::Again("Outbound InflightTracker is full");
         }
         if (op.op == OpType::kCas || op.op == OpType::kFaa) {
-            cas_uid = MakeCasUid(node_->node_id(), queue_id_, slot, ts);
+            cas_uid = MakeCasUid(node_->node_id(), uid_qslot_, slot, ts);
         }
     }
 
@@ -2176,7 +2231,7 @@ Status LogicalQueue::RecoverAndReplay(const OpDesc& failed_op,
             }
         }
     } else if (failed_tier == TransportTier::kRdmaRc && failed_epoch != 0 && node_ != nullptr &&
-               peer_) {
+               peer_ && !IsRemoteEpochFenced(failed_epoch)) {
         // Ensure responder's old RC QP is fenced even if `OnLocalNicEvent` already bumped
         // `path_epoch_` locally before this worker thread observed its WQE error!
         node_->FenceRemoteQueueEpoch(peer_->peer_node_id, queue_id_, failed_epoch);
@@ -2603,7 +2658,8 @@ Status LogicalQueue::ExecuteAsyncSlotOnCurrentRoute(const void* slot_ptr) {
         op.local_buf = ws.local_addr;
         op.compare_val = ws.compare_val;
         op.swap_or_add = ws.swap_val;
-        if (SlowTwoPhaseCasForced() || ws.compare_val == ws.swap_val) {
+        if (RequiresTwoPhaseCas(cas_fast_path_.load(std::memory_order_acquire),
+                                ws.compare_val, ws.swap_val)) {
             uint64_t old_val = 0;
             Status est = Execute(op, &old_val, nullptr);
             return est;
@@ -2804,7 +2860,7 @@ Status LogicalQueue::RecoverAsyncChainsLocked(AsyncChainState* st,
     // Enforce Fence-and-Drain-Before-Replay on the responder BEFORE inspecting `inbound_log_`
     // or replaying any uncertain WR, even when `OnLocalNicEvent` already bridged `path_epoch_`
     // to `kRdmaDc` locally!
-    if (failed_epoch != 0 && node_ != nullptr && peer_) {
+    if (failed_epoch != 0 && node_ != nullptr && peer_ && !IsRemoteEpochFenced(failed_epoch)) {
         node_->FenceRemoteQueueEpoch(peer_->peer_node_id, queue_id_, failed_epoch);
     }
 
@@ -2999,6 +3055,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
     const bool force_cas_faa =
         (chain_faa_mode_.load(std::memory_order_acquire) == FaaMode::kCasExactlyOnce) ||
         CasFaaForced() || SlowTwoPhaseCasForced();
+    const bool cas_fast_enabled = cas_fast_path_.load(std::memory_order_acquire);
     size_t chain_len = 0;
     size_t sync_prefix_len = 0;
     for (ibv_send_wr* p = wr_chain; p != nullptr; p = p->next) {
@@ -3008,7 +3065,7 @@ Status LogicalQueue::PostSendChain(ibv_send_wr* wr_chain,
         }
         ++chain_len;
         if (p->opcode == IBV_WR_ATOMIC_CMP_AND_SWP &&
-            (SlowTwoPhaseCasForced() || p->wr.atomic.compare_add == p->wr.atomic.swap ||
+            (RequiresTwoPhaseCas(cas_fast_enabled, p->wr.atomic.compare_add, p->wr.atomic.swap) ||
              tcp_atomic_guard)) {
             sync_prefix_len = chain_len;
         } else if (p->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD &&

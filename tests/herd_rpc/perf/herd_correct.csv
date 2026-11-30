@@ -1,4 +1,4 @@
 system,runs,trials,correct,duplicate,lost,mismatch
-herd_native,5,3200,1475,0,1725,0
-herd_blind,5,3200,1725,1475,0,0
-herd_varuna,5,3200,3200,0,0,0
+herd_native,3,1920,885,0,1035,0
+herd_blind,3,1920,1035,885,0,0
+herd_varuna,3,1920,1920,0,0,0

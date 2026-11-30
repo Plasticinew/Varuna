@@ -31,6 +31,8 @@ enum class CtrlOpcode : uint16_t {
     kQpReadyAck = 0x0022,
     kQpFence = 0x0023,     // Force remote old RC QP into IBV_QPS_ERR.
     kQpFenceAck = 0x0024,
+    kQpFenceBatch = 0x0025,     // Batched fence of remote old RC QPs + IMM CQ drain.
+    kQpFenceBatchAck = 0x0026,
     kMrSync = 0x0030,
 
     // Reserved L2 TCP RMA fallback primitives (0x0100 - 0x01FF)
@@ -124,6 +126,15 @@ struct QpFenceAckMsg {
     uint8_t status = 0;  // 0 = fenced
 };
 
+struct QpFenceBatchMsg {
+    std::vector<QpFenceMsg> entries;
+};
+
+struct QpFenceBatchAckMsg {
+    uint32_t fenced_count = 0;
+    uint8_t status = 0;  // 0 = all fenced and IMM CQs drained
+};
+
     struct MrSyncMsg {
     bool is_register = true;
     MrDesc mr;
@@ -167,6 +178,12 @@ Status DecodeQpFence(const uint8_t* data, size_t len, QpFenceMsg* out);
 
 std::vector<uint8_t> EncodeQpFenceAck(const QpFenceAckMsg& msg);
 Status DecodeQpFenceAck(const uint8_t* data, size_t len, QpFenceAckMsg* out);
+
+std::vector<uint8_t> EncodeQpFenceBatch(const QpFenceBatchMsg& msg);
+Status DecodeQpFenceBatch(const uint8_t* data, size_t len, QpFenceBatchMsg* out);
+
+std::vector<uint8_t> EncodeQpFenceBatchAck(const QpFenceBatchAckMsg& msg);
+Status DecodeQpFenceBatchAck(const uint8_t* data, size_t len, QpFenceBatchAckMsg* out);
 
 std::vector<uint8_t> EncodeMrSync(const MrSyncMsg& msg);
 Status DecodeMrSync(const uint8_t* data, size_t len, MrSyncMsg* out);
